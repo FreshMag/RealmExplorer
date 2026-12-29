@@ -1,0 +1,4 @@
+units("m")
+_p = box(4.4,0.2,4.4) | smart_mat("planks", color="#8a5a34", wear=0.25, dirt=0.3)
+tile_sheet("planks", "_p", size=2.4, resolution=1024)
+planks = box(2.4,0.2,2.4) | uv_tile("planks")

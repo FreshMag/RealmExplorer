@@ -1,0 +1,995 @@
+/* ---------- Airship tab ---------- */
+
+.airship {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--title);
+}
+
+.airship button,
+.airship select,
+.airship input {
+  font: inherit;
+}
+
+.airship :is(button, select, input, summary):focus-visible,
+.plan-room:focus-visible {
+  outline: 2px solid #c9a45c;
+  outline-offset: 2px;
+}
+
+.airship-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.airship-top {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 8px 16px;
+  border-bottom: 1px solid rgb(138 111 69 / 0.5);
+}
+
+.airship-top h2 {
+  flex: none;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+/* Order of the bastion */
+
+.airship-order {
+  flex: 1;
+  min-width: 0;
+}
+
+.airship-order summary {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 4px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.airship-order summary::-webkit-details-marker {
+  display: none;
+}
+
+.airship-order summary::after {
+  content: "";
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border: solid #c9a45c;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.airship-order[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.airship-order summary:hover {
+  background: rgb(234 217 181 / 0.08);
+}
+
+.airship-order summary > span:first-child {
+  flex: none;
+}
+
+.airship-order strong {
+  color: #ffd98a;
+  font-weight: 600;
+}
+
+.airship-order-text {
+  overflow: hidden;
+  color: #bfae8a;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.airship-order-menu {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: 16px;
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(70vh, 640px);
+  padding: 14px 16px;
+  overflow-y: auto;
+  border: 1px solid var(--panel-edge);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.55);
+  color: var(--ink);
+}
+
+.airship-order-menu ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.airship-order-menu li {
+  padding: 10px;
+  border-top: 1px solid rgb(138 111 69 / 0.35);
+}
+
+.airship-order-menu li.is-current {
+  background: rgb(122 31 26 / 0.09);
+}
+
+.airship-order-menu li p {
+  margin: 0;
+}
+
+.airship-order-menu li p + p {
+  margin-top: 3px;
+}
+
+.airship-order-menu strong {
+  color: var(--accent);
+  font-size: 17px;
+}
+
+.airship-now {
+  margin-left: 10px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+}
+
+/* Tool bar */
+
+.airship-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 16px;
+}
+
+.airship-bar button,
+.airship-bar select {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 4px;
+  background: #2a231a;
+  color: var(--title);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.airship-bar button:hover,
+.airship-bar select:hover {
+  background: #3a3023;
+}
+
+.airship-choice {
+  display: flex;
+}
+
+.airship-choice button {
+  border-radius: 0;
+  white-space: nowrap;
+}
+
+.airship-choice button + button {
+  border-left: 0;
+}
+
+.airship-choice button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.airship-choice button:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.airship-choice button:only-child {
+  border-radius: 4px;
+}
+
+.airship-choice button[aria-pressed="true"] {
+  background: var(--title);
+  color: var(--ink);
+}
+
+.airship-bar #airship-build {
+  margin-left: auto;
+}
+
+.airship .airship-primary {
+  min-height: 38px;
+  padding: 5px 18px;
+  border: 1px solid #a8453b;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+}
+
+.airship .airship-primary:hover {
+  background: #94302a;
+}
+
+/* Stage */
+
+.airship-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.airship-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background: linear-gradient(#a9c4d8, #d9e4ea);
+}
+
+.airship-stage[data-light="alba"] {
+  background: linear-gradient(#8fb0cb, #f3d9c4);
+}
+
+.airship-stage[data-light="tramonto"] {
+  background: linear-gradient(#6f79a3, #f0b694);
+}
+
+.airship-stage[data-light="notte"] {
+  background: linear-gradient(#0a1226, #2a4068);
+}
+
+.airship-canvas,
+.airship-plans {
+  position: absolute;
+  inset: 0;
+}
+
+.airship-canvas canvas {
+  display: block;
+  touch-action: none;
+}
+
+.airship-plans {
+  display: flex;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.airship-plans figure {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+
+.airship-plans.is-horizontal {
+  flex-direction: column;
+}
+
+.airship-plans.is-horizontal .plan {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+.airship-plans.is-horizontal.is-many figure {
+  flex: 1 0 210px;
+}
+
+/* On a tall screen the plan fills the width and scrolls. */
+.airship-plans:not(.is-horizontal) {
+  display: block;
+}
+
+.airship-plans:not(.is-horizontal) .plan {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.airship-plans figcaption {
+  padding: 6px 0 0 16px;
+  color: #2f4252;
+  font-size: 15px;
+}
+
+.airship-hint,
+.airship-loading {
+  position: absolute;
+  left: 50%;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 4px;
+  background: rgb(27 23 18 / 0.88);
+  color: var(--title);
+  font-size: 15px;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.airship-hint {
+  bottom: 14px;
+  width: max-content;
+  max-width: calc(100% - 28px);
+}
+
+.airship-loading {
+  top: 45%;
+}
+
+.airship-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.airship-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 9px;
+  border: 1px solid rgb(234 217 181 / 0.35);
+  border-radius: 4px;
+  background: rgb(27 23 18 / 0.78);
+  color: var(--title);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.airship-tag:hover,
+.airship-tag.is-selected {
+  border-color: #ffd36b;
+  background: rgb(27 23 18 / 0.95);
+  color: #ffe2a0;
+}
+
+/* Plan */
+
+.airship {
+  --room-basic: #dcc79c;
+  --room-ship: #b9b2a4;
+  --room-craft: #d99a62;
+  --room-empower: #ab9ad6;
+  --room-harvest: #97be82;
+  --room-recruit: #d68a8a;
+  --room-research: #8bb2d4;
+  --room-trade: #d8c069;
+}
+
+[data-category="basic"] { --room: var(--room-basic); }
+[data-category="ship"] { --room: var(--room-ship); }
+[data-category="craft"] { --room: var(--room-craft); }
+[data-category="empower"] { --room: var(--room-empower); }
+[data-category="harvest"] { --room: var(--room-harvest); }
+[data-category="recruit"] { --room: var(--room-recruit); }
+[data-category="research"] { --room: var(--room-research); }
+[data-category="trade"] { --room: var(--room-trade); }
+
+.plan {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.plan-wood {
+  fill: #a97f52;
+}
+
+.plan-seam {
+  fill: none;
+  stroke: #8a633c;
+  stroke-width: 0.025;
+}
+
+.plan-hull {
+  stroke: #4b2f1d;
+  stroke-width: 0.24;
+  stroke-linejoin: round;
+}
+
+.plan-grid {
+  fill: rgb(255 244 214 / 0.1);
+  stroke: rgb(255 244 214 / 0.5);
+  stroke-width: 0.025;
+}
+
+.plan-axis text {
+  fill: #2f4252;
+  font-size: 0.36px;
+  text-anchor: middle;
+}
+
+.plan-room {
+  cursor: pointer;
+}
+
+.plan-floor {
+  fill: var(--room);
+}
+
+.plan-wall {
+  fill: none;
+  stroke: #4b2f1d;
+  stroke-width: 0.13;
+  stroke-linecap: square;
+}
+
+.plan-door {
+  stroke: #f3e0b4;
+  stroke-width: 0.17;
+}
+
+.plan-room:hover .plan-floor {
+  filter: brightness(1.08);
+}
+
+.plan-names {
+  pointer-events: none;
+}
+
+.plan-label {
+  fill: #24190e;
+  stroke: rgb(250 240 215 / 0.92);
+  stroke-width: 0.1;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+}
+
+.plan-room.is-selected .plan-wall,
+.plan-outline {
+  fill: none;
+  stroke: #ffd36b;
+  stroke-width: 0.13;
+  stroke-linecap: square;
+}
+
+.plan-room:focus-visible {
+  outline: none;
+}
+
+.plan-room:focus-visible .plan-wall {
+  stroke: #fff3cf;
+}
+
+.plan-handle circle {
+  fill: #ffd36b;
+  stroke: #4b2f1d;
+  stroke-width: 0.06;
+}
+
+.plan-handle .plan-handle-area {
+  fill: transparent;
+  stroke: none;
+}
+
+.plan-handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.plan-room.is-selected,
+.plan.is-shaping,
+.plan.is-shaping * {
+  touch-action: none;
+}
+
+.plan-ghost {
+  fill: rgb(120 200 110 / 0.55);
+  stroke: #eaffdf;
+  stroke-width: 0.04;
+  pointer-events: none;
+}
+
+.plan-ghost.is-bad {
+  fill: rgb(200 50 40 / 0.55);
+  stroke: #ffd9d3;
+}
+
+.plan.is-placing,
+.plan.is-placing .plan-room,
+.plan.is-shaping,
+.plan.is-shaping .plan-room {
+  cursor: crosshair;
+}
+
+/* Over the 3D picture only names, grid and handles are drawn. */
+.plan.is-over .plan-floor {
+  fill: transparent;
+}
+
+.plan.is-over .plan-room:hover .plan-floor {
+  fill: rgb(255 244 214 / 0.16);
+  filter: none;
+}
+
+.plan.is-over .plan-room:not(.is-selected) .plan-wall,
+.plan.is-over .plan-door {
+  stroke: none;
+}
+
+.plan.is-over .plan-grid {
+  fill: transparent;
+  stroke: rgb(255 248 225 / 0.38);
+}
+
+.plan.is-over .plan-axis text {
+  fill: #fff6df;
+  stroke: rgb(27 23 18 / 0.75);
+  stroke-width: 0.09;
+  paint-order: stroke;
+}
+
+/* Panel */
+
+.airship-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 380px;
+  min-height: 0;
+  border-left: 1px solid var(--panel-edge);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.airship-fold {
+  display: none;
+}
+
+.airship-panel-body {
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.airship-panel h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.airship-panel .section-label {
+  margin: 20px 0 6px;
+  padding-top: 14px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.airship-panel p {
+  line-height: 1.45;
+}
+
+.airship-banner {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: rgb(184 134 43 / 0.22);
+}
+
+.airship-icon {
+  display: block;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  background-image: url("icons.webp");
+}
+
+.airship-badge {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--room);
+  color: #2a1d10;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.airship-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin: 12px 0;
+}
+
+.airship-facts dt {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.airship-facts dd {
+  margin: 0;
+}
+
+.airship-rooms,
+.airship-catalogue,
+.airship-changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.airship-rooms button,
+.airship-catalogue button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.airship-rooms button:hover,
+.airship-catalogue button:hover {
+  background: rgb(138 111 69 / 0.16);
+}
+
+.airship-rooms .airship-icon {
+  width: 42px;
+  height: 42px;
+}
+
+.airship-rooms button > span:nth-child(2) {
+  flex: 1;
+}
+
+.airship-catalogue li + li {
+  border-top: 1px solid rgb(138 111 69 / 0.28);
+}
+
+.airship-catalogue button {
+  align-items: flex-start;
+  padding: 10px 8px;
+}
+
+.airship-catalogue button[aria-pressed="true"] {
+  background: rgb(122 31 26 / 0.12);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.airship-type {
+  flex: 1;
+  min-width: 0;
+}
+
+.airship-type strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.airship-type em {
+  margin-left: 7px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.airship-type small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.airship-type .airship-needs {
+  color: var(--accent);
+}
+
+.airship-meta {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.airship-meta small {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.airship-meta .is-locked {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.airship-filters {
+  display: grid;
+  grid-template-columns: 1fr 130px;
+  gap: 8px;
+}
+
+.airship-filters input,
+.airship-filters select,
+.airship-field input {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.55);
+  color: var(--ink);
+}
+
+.airship-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 15px;
+}
+
+.airship-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.airship-card header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 10px;
+}
+
+.airship-card header .airship-icon {
+  width: 68px;
+  height: 68px;
+}
+
+.airship-card header p {
+  margin: 2px 0 0;
+  color: var(--ink-soft);
+}
+
+.airship-card > p {
+  margin: 10px 0;
+}
+
+.airship-field span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.airship-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.airship-tool {
+  min-height: 38px;
+  padding: 5px 14px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.airship-tool:hover {
+  background: rgb(138 111 69 / 0.18);
+}
+
+.airship-tool[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.airship-tool.is-danger {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.airship-draft {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 2px solid rgb(138 111 69 / 0.5);
+}
+
+.airship-panel-body > .airship-draft:first-child {
+  margin: 0 0 18px;
+  padding: 0 0 6px;
+  border-top: 0;
+  border-bottom: 2px solid rgb(138 111 69 / 0.5);
+}
+
+.airship-draft-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.airship-draft-bar h3 {
+  flex: 1;
+}
+
+.airship-draft-bar button {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.airship-draft-bar button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.airship-changes li {
+  padding: 5px 0;
+}
+
+.airship-changes small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.airship-total {
+  margin: 8px 0;
+  font-weight: 600;
+}
+
+.airship-warnings {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: rgb(184 134 43 / 0.2);
+}
+
+.airship-warnings h4 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.airship-warnings ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.airship-warnings .text-button {
+  padding: 2px 0;
+  text-align: left;
+}
+
+/* ---------- Small screens: the panel becomes a drawer at the bottom ---------- */
+
+@media (max-width: 820px) {
+  .airship-top {
+    padding: 6px 12px;
+  }
+
+  .airship-top h2 {
+    font-size: 19px;
+  }
+
+  .airship-order summary {
+    margin-left: auto;
+    font-size: 15px;
+  }
+
+  .airship-order-text {
+    display: none;
+  }
+
+  .airship-order-menu {
+    right: 12px;
+    left: 12px;
+    width: auto;
+  }
+
+  .airship-bar {
+    gap: 6px;
+    padding: 6px 12px;
+  }
+
+  .airship-bar button,
+  .airship-bar select {
+    min-height: 38px;
+    padding: 4px 9px;
+    font-size: 14px;
+  }
+
+  /* Three rows at most: view and build, camera and light, decks. */
+  .airship-bar #airship-build { order: 1; }
+  #airship-camera { order: 2; }
+  #airship-light { order: 3; }
+  #airship-decks { order: 4; }
+  #airship-flip,
+  #airship-reset { order: 5; }
+
+  .airship-main {
+    flex-direction: column;
+  }
+
+  .airship-panel {
+    width: auto;
+    height: 46%;
+    border-top: 1px solid var(--panel-edge);
+    border-left: 0;
+  }
+
+  .airship-main.is-closed .airship-panel {
+    height: auto;
+  }
+
+  .airship-main.is-closed .airship-panel-body {
+    display: none;
+  }
+
+  .airship-fold {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    padding: 6px 16px;
+    border: 0;
+    border-bottom: 1px solid rgb(138 111 69 / 0.4);
+    background: transparent;
+    color: var(--ink);
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .airship-fold::after {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border: solid var(--accent);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  .airship-main.is-closed .airship-fold::after {
+    transform: translateY(3px) rotate(225deg);
+  }
+
+  .airship-panel-body {
+    padding: 12px 16px;
+  }
+}

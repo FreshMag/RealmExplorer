@@ -1,0 +1,4 @@
+units("m")
+_c = box(4.4,0.2,4.4) | smart_mat("canvas", color="#e9dcc0", dirt=0.25)
+tile_sheet("canvas", "_c", size=2, resolution=512)
+canvas = box(2,0.2,2) | uv_tile("canvas")

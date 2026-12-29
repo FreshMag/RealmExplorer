@@ -863,4 +863,17 @@ body {
   .current-date {
     margin-left: 0;
   }
+
+  .tabs {
+    gap: 0;
+    max-width: 100%;
+    margin: 0 -6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tabs a {
+    padding: 4px 6px;
+    font-size: 15px;
+  }
 }

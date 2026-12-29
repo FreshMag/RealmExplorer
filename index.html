@@ -11,6 +11,16 @@
       crossorigin=""
     />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="airship/airship.css" />
+    <!-- Used only by the 3D view of the airship, which loads it on demand. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.188.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.188.0/examples/jsm/"
+        }
+      }
+    </script>
   </head>
   <body>
     <header class="title-bar">
@@ -19,6 +29,7 @@
         <a href="#mappa" data-view="mappa">Mappa</a>
         <a href="#calendario" data-view="calendario">Calendario</a>
         <a href="#personaggi" data-view="personaggi">Personaggi</a>
+        <a href="#aeronave" data-view="aeronave">Aeronave</a>
         <a href="#rubrica" data-view="rubrica">Rubrica</a>
       </nav>
       <a class="current-date" id="current-date" href="#calendario" hidden>
@@ -94,6 +105,47 @@
       </div>
     </section>
 
+    <section id="view-aeronave" class="view airship" aria-labelledby="airship-title" hidden>
+      <div class="airship-top">
+        <h2 id="airship-title">Aeronave</h2>
+        <details class="airship-order" id="airship-order">
+          <summary>
+            <span>Ordine del Bastion: <strong id="airship-order-name">…</strong></span>
+            <span class="airship-order-text" id="airship-order-text"></span>
+          </summary>
+          <div class="airship-order-menu">
+            <p class="airship-note">Gli ordini che si possono dare. Per cambiarlo, ditelo al DM.</p>
+            <ul id="airship-orders"></ul>
+          </div>
+        </details>
+      </div>
+
+      <div class="airship-bar">
+        <div class="airship-choice" id="airship-mode" role="group" aria-label="Tipo di vista"></div>
+        <div class="airship-choice" id="airship-camera" role="group" aria-label="Inquadratura"></div>
+        <div class="airship-choice" id="airship-decks" role="group" aria-label="Ponte"></div>
+        <button type="button" id="airship-flip">Altro lato</button>
+        <button type="button" id="airship-reset">Ricentra</button>
+        <select id="airship-light" aria-label="Luce"></select>
+        <button type="button" class="airship-primary" id="airship-build" aria-pressed="false">Costruisci</button>
+      </div>
+
+      <div class="airship-main" id="airship-main">
+        <div class="airship-stage" id="airship-stage">
+          <div class="airship-canvas" id="airship-canvas"></div>
+          <div class="airship-plans" id="airship-plans"></div>
+          <p class="airship-loading" id="airship-loading" hidden>Preparo l'aeronave…</p>
+          <p class="airship-hint" id="airship-hint" role="status" hidden></p>
+        </div>
+        <aside class="airship-panel" aria-label="Stanze">
+          <button type="button" class="airship-fold" id="airship-fold" aria-expanded="true" aria-controls="airship-panel-body">
+            <span id="airship-fold-title">Stanze a bordo</span>
+          </button>
+          <div class="airship-panel-body" id="airship-panel-body"></div>
+        </aside>
+      </div>
+    </section>
+
     <section id="view-rubrica" class="view page" aria-labelledby="registry-title" hidden>
       <div class="page-card">
         <h2 id="registry-title">Rubrica</h2>
@@ -131,6 +183,8 @@
     <script src="config.js"></script>
     <script src="calendar.js"></script>
     <script src="characters.js"></script>
+    <script src="airship/data.js"></script>
+    <script src="airship/airship.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

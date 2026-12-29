@@ -303,9 +303,9 @@ async function initMap() {
 }
 
 async function loadSettings(calendar) {
-  if (!config.settingsUrl) return;
+  const settings = new Map();
   try {
-    const settings = new Map();
+    if (!config.settingsUrl) return;
     for (const record of readRecords(await fetchSheet(config.settingsUrl))) {
       if (record.key) settings.set(record.key.toLowerCase(), record.value ?? "");
     }
@@ -319,6 +319,9 @@ async function loadSettings(calendar) {
     }
   } catch (error) {
     notify(`Configurazione non caricata: ${error.message}.`);
+  } finally {
+    // Without the sheet the airship still shows the layout of config.js.
+    Airship.configure(settings, config.airship);
   }
 }
 
@@ -384,7 +387,7 @@ function readAddress() {
 }
 
 function setupViews() {
-  const names = ["mappa", "calendario", "personaggi", "rubrica"];
+  const names = ["mappa", "calendario", "personaggi", "aeronave", "rubrica"];
   let mapLoad = null;
 
   const show = () => {
@@ -399,6 +402,7 @@ function setupViews() {
     });
 
     Characters.open(current === "personaggi" ? detail : null);
+    Airship.open(current === "aeronave", detail);
 
     if (current !== "mappa") return;
     // Leaflet measures its container, so the map is built the first time it is visible.
