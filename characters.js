@@ -61,12 +61,11 @@ window.Characters = (() => {
       state: text("stato"),
       firstMet: text("primo_incontro"),
       order: Number.isFinite(details.ordine) ? details.ordine : 99,
-      aliases: list("alias"),
       ties: list("legami"),
       broken,
     };
     character.haystack = fold(
-      [character.name, character.subtitle, character.faction, ...character.aliases, character.markdown].join(" "),
+      [character.name, character.subtitle, character.faction, character.markdown].join(" "),
     );
     return character;
   }
@@ -256,7 +255,6 @@ window.Characters = (() => {
     if (character.role) facts.push(fact("Ruolo", roleBadge(character.role)));
     if (character.state) facts.push(fact("Stato", capitalize(character.state)));
     if (character.firstMet) facts.push(fact("Primo incontro", character.firstMet));
-    if (character.aliases.length > 0) facts.push(fact("Anche noto come", character.aliases.join(", ")));
     byId("character-facts").replaceChildren(...facts);
 
     const text = renderMarkdown(character.markdown);
