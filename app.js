@@ -363,12 +363,32 @@ async function loadRegistry() {
   filter();
 }
 
+async function loadCharacters() {
+  try {
+    Characters.load(readRecords(await fetchSheet(config.charactersUrl)));
+  } catch (error) {
+    document.getElementById("characters-status").textContent = `Personaggi non caricati: ${error.message}.`;
+  }
+}
+
+// "#personaggi/Re%20Harbromm" becomes ["personaggi", "Re Harbromm"].
+function readAddress() {
+  const [view, ...rest] = location.hash.slice(1).split("/");
+  if (rest.length === 0) return [view, null];
+  const detail = rest.join("/");
+  try {
+    return [view, decodeURIComponent(detail)];
+  } catch {
+    return [view, detail];
+  }
+}
+
 function setupViews() {
-  const names = ["mappa", "calendario", "rubrica"];
+  const names = ["mappa", "calendario", "personaggi", "rubrica"];
   let mapLoad = null;
 
   const show = () => {
-    const requested = location.hash.slice(1);
+    const [requested, detail] = readAddress();
     const current = names.includes(requested) ? requested : "mappa";
     for (const name of names) {
       document.getElementById(`view-${name}`).hidden = name !== current;
@@ -377,6 +397,8 @@ function setupViews() {
       if (link.dataset.view === current) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
+
+    Characters.open(current === "personaggi" ? detail : null);
 
     if (current !== "mappa") return;
     // Leaflet measures its container, so the map is built the first time it is visible.
@@ -400,6 +422,7 @@ function main() {
   setupViews();
   loadSettings(calendar);
   loadRegistry();
+  loadCharacters();
 }
 
 main();

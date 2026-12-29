@@ -18,6 +18,7 @@
       <nav class="tabs" aria-label="Sezioni">
         <a href="#mappa" data-view="mappa">Mappa</a>
         <a href="#calendario" data-view="calendario">Calendario</a>
+        <a href="#personaggi" data-view="personaggi">Personaggi</a>
         <a href="#rubrica" data-view="rubrica">Rubrica</a>
       </nav>
       <a class="current-date" id="current-date" href="#calendario" hidden>
@@ -54,6 +55,45 @@
       </div>
     </section>
 
+    <section id="view-personaggi" class="view page" aria-labelledby="characters-title" hidden>
+      <div class="page-card page-card-wide">
+        <h2 id="characters-title">Personaggi</h2>
+        <p class="page-lede">Chi avete incontrato, e chi avete solo sentito nominare.</p>
+
+        <form class="character-filters" id="characters-filters" hidden>
+          <label class="search">
+            <span>Cerca</span>
+            <input type="search" name="query" placeholder="Nome, luogo, dettaglio…" autocomplete="off" />
+          </label>
+          <label>
+            <span>Fazione</span>
+            <select name="faction"><option value="">Tutte</option></select>
+          </label>
+          <label>
+            <span>Ruolo</span>
+            <select name="role"><option value="">Tutti</option></select>
+          </label>
+          <label>
+            <span>Stato</span>
+            <select name="state"><option value="">Tutti</option></select>
+          </label>
+          <label>
+            <span>Ordina per</span>
+            <select name="order">
+              <option value="nome">Nome</option>
+              <option value="incontro">Primo incontro</option>
+            </select>
+          </label>
+        </form>
+
+        <div class="character-summary">
+          <p id="characters-status" aria-live="polite">Caricamento…</p>
+          <button type="button" class="text-button" id="characters-reset" hidden>Azzera i filtri</button>
+        </div>
+        <ul class="character-list" id="characters-list"></ul>
+      </div>
+    </section>
+
     <section id="view-rubrica" class="view page" aria-labelledby="registry-title" hidden>
       <div class="page-card">
         <h2 id="registry-title">Rubrica</h2>
@@ -67,6 +107,20 @@
       </div>
     </section>
 
+    <dialog class="character-dialog" id="character-dialog" aria-labelledby="character-title">
+      <div class="character-body" id="character-body">
+        <button type="button" class="character-close" id="character-close" aria-label="Chiudi">×</button>
+        <h2 id="character-title"></h2>
+        <p class="character-subtitle" id="character-subtitle"></p>
+        <dl class="character-facts" id="character-facts"></dl>
+        <div class="character-text" id="character-text"></div>
+        <div id="character-ties">
+          <h3 class="section-label">Legami</h3>
+          <ul class="character-ties" id="character-ties-list"></ul>
+        </div>
+      </div>
+    </dialog>
+
     <div id="notices" role="status"></div>
 
     <script
@@ -76,6 +130,7 @@
     ></script>
     <script src="config.js"></script>
     <script src="calendar.js"></script>
+    <script src="characters.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

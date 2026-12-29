@@ -27,6 +27,13 @@ window.REALM_CONFIG = {
   registryUrl:
     "https://docs.google.com/spreadsheets/d/e/2PACX-1vRqt8N4LTggCM7xuBbQPllZBjMw2UxB5_rkF0QJCh5J_sH1AI7S63CmlotCyOSCnIRXOgUB8D2MgItU/pub?gid=215774232&single=true&output=csv",
 
+  // Foglio dei Personaggi: colonne name, markdown e properties. Si riempie
+  // importando Personaggi/personaggi.csv del vault, generato da
+  // scripts/export_personaggi.py. Il foglio è pubblico: solo cose che i
+  // giocatori possono sapere.
+  charactersUrl:
+    "https://docs.google.com/spreadsheets/d/e/2PACX-1vRqt8N4LTggCM7xuBbQPllZBjMw2UxB5_rkF0QJCh5J_sH1AI7S63CmlotCyOSCnIRXOgUB8D2MgItU/pub?gid=2028950399&single=true&output=csv",
+
   // Colore usato quando la cella color è vuota o non valida.
   defaultColor: "#c8102e",
 
