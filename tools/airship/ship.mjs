@@ -99,12 +99,12 @@ export function shipScript(D) {
   // Keel and stem in one beam, from the stern along the bottom and up the bow.
   const stern = levels.map(([z, side]) => [0, yOf(side(0)[0]) + 0.05, z]).slice(5);
   const stem = levels.map(([z, side]) => [0, yOf(side(1)[0]) - 0.08, z]).reverse();
-  add(`keel = tube(${list([...stern, ...stem, [0, yOf(28.4) - 0.6, 2.2]])}, r=0.2, segs=8) | ${WOOD.dark}`);
-  add(`bowsprit = tube([(0,${n(yOf(26.4))},0.9),(0,${n(yOf(29.6))},2.1),(0,${n(yOf(32.2))},2.9)], r=[0.24,0.17,0.08], segs=12) | ${WOOD.dark}`);
+  add(`keel = tube(${list([...stern, ...stem, [0, yOf(18) - 0.4, 2.1]])}, r=0.2, segs=8) | ${WOOD.dark}`);
+  add(`bowsprit = tube([(0,${n(yOf(16.4))},0.9),(0,${n(yOf(18.8))},1.9),(0,${n(yOf(20.8))},2.6)], r=[0.24,0.17,0.08], segs=12) | ${WOOD.dark}`);
 
   // Portholes below deck, one per square and a half.
   const holes = [];
-  for (let row = 4.5; row <= 20; row += 2) {
+  for (let row = 3.5; row <= 11.5; row += 2) {
     const half = sideAt(3, row);
     const slope = (sideAt(3, row + 0.3) - sideAt(3, row - 0.3)) / (0.6 * D.CELL);
     const turn = (Math.atan(slope) * 180) / Math.PI;
@@ -119,7 +119,7 @@ export function shipScript(D) {
   // Stern windows, two rows.
   const sternY = (index) => yOf(at(index)[1](0)[0]);
   const windows = [];
-  for (const [index, z, xs] of [[3, -1.4, [-3, -1.5, 0, 1.5, 3]], [5, -4.4, [-1.2, 0, 1.2]]]) {
+  for (const [index, z, xs] of [[3, -1.4, [-2.6, -1.3, 0, 1.3, 2.6]], [5, -4.4, [-0.7, 0.7]]]) {
     for (const x of xs) windows.push([x, sternY(index), z]);
   }
   add(`_win = box(0.9,0.34,1.3) | bevel("vertical", 0.02, 1)`);
@@ -127,15 +127,80 @@ export function shipScript(D) {
   pieces("stern_glass", windows.map((w) => `_win | move${point(w)}`), WOOD.glass);
   pieces("stern_frame", windows.map((w) => `_frame | move${point(w)}`), WOOD.dark);
 
+  // Aftercastle: the sides go on above the rail, around the stern, and carry a
+  // roof with the helm on it. The front wall has the only entrance.
+  const END = D.CASTLE_ROWS;
+  const ROOF = D.DECK_HEIGHT;
+  const TOP = ROOF + 0.95;
+  const castleRing = (z, inset, end = END) => {
+    const lift = (z - 1) / (TOP - 1);
+    const port = Array.from({ length: 9 }, (_, i) => {
+      const row = lerp(-0.72 - 0.28 * lift + inset / D.CELL, end, i / 8);
+      return [sideAt(0, Math.max(row, -0.7)) * (1 - 0.02 * lift) - inset, yOf(row)];
+    }).reverse();
+    const stern = port[port.length - 1];
+    const back = [0.6, 0.2, -0.2, -0.6].map((t) => [t * stern[0], stern[1]]);
+    return [...port, ...back, ...[...port].reverse().map(([x, y]) => [-x, y])];
+  };
+  {
+    const WALL = 0.16;
+    const heights = [1, 2.4, TOP];
+    const rings = [...heights.map((z) => castleRing(z, 0).map((p) => [...p, z])), ...heights.map((z) => castleRing(z, WALL).map((p) => [...p, z]))];
+    const size = rings[0].length;
+    const id = (ring, i) => ring * size + i;
+    const sides = [];
+    for (let i = 0; i < size - 1; i++) {
+      for (let k = 0; k < 2; k++) {
+        sides.push([id(k, i), id(k, i + 1), id(k + 1, i + 1), id(k + 1, i)]);
+        sides.push([id(k + 3, i), id(k + 4, i), id(k + 4, i + 1), id(k + 3, i + 1)]);
+      }
+      sides.push([id(2, i), id(2, i + 1), id(5, i + 1), id(5, i)], [id(0, i), id(3, i), id(3, i + 1), id(0, i + 1)]);
+    }
+    const last = size - 1;
+    sides.push([id(0, 0), id(1, 0), id(2, 0), id(5, 0), id(4, 0), id(3, 0)], [id(0, last), id(3, last), id(4, last), id(5, last), id(2, last), id(1, last)]);
+    add(`castle_shell = polyhedron(${list(rings.flat())}, [${sides.map((f) => `[${f.join(",")}]`).join(",")}]) | ${WOOD.hull}`);
+  }
+  const front = yOf(END);
+  const half = castleRing(ROOF, 0)[0][0];
+  add(`castle_roof = extrude2d(${list(castleRing(ROOF, 0.1, END + 0.18))}, ${n(ROOF - 0.16)}, ${n(ROOF)}) | ${WOOD.hull}`);
+  add(`castle_front = extrude2d([(${n(-half + 0.1)},0),(-0.6,0),(-0.6,2.15),(0.6,2.15),(0.6,0),(${n(half - 0.1)},0),(${n(half - 0.1)},${n(ROOF - 0.17)}),(${n(-half + 0.1)},${n(ROOF - 0.17)})], -0.07, 0.07) | rot(90,0,0) | move(0,${n(front)},0) | ${WOOD.hull}`);
+  pieces("castle_jamb", [
+    ...[-0.66, 0.66].map((x) => `box(0.14,0.24,2.2,z0=0) | move(${x},${n(front)},0)`),
+    `box(1.6,0.24,0.16) | move(0,${n(front)},2.24)`,
+    `box(${n(half * 2 + 0.1)},0.2,0.2) | move(0,${n(front - 0.2)},${n(ROOF - 0.1)})`,
+  ], WOOD.dark);
+  // Railing of the roof, open where the two ladders arrive.
+  const gaps = [-3, 3];
+  const posts = [];
+  for (let x = -half + 0.12; x <= half - 0.1; x += (2 * half - 0.24) / 16) {
+    if (gaps.every((gap) => Math.abs(x - gap) > 0.6)) posts.push(x);
+  }
+  pieces("castle_post", posts.map((x) => `cyl(0.045,0.85,segs=8,z0=${n(ROOF)}) | move(${n(x)},${n(front - 0.12)},0)`), WOOD.dark);
+  pieces("castle_rail", [
+    ...[[-half, -3.62], [-2.38, 2.38], [3.62, half]].map(([a, b]) => `box(${n(b - a)},0.14,0.1) | move(${n((a + b) / 2)},${n(front - 0.12)},${n(ROOF + 0.88)})`),
+    `sweep([(-0.14,-0.07),(0.14,-0.07),(0.14,0.07),(-0.14,0.07)], ${list(castleRing(TOP, 0.08).map((p) => [...p, TOP + 0.02]))})`,
+    `sweep([(-0.07,-0.1),(0.07,-0.1),(0.07,0.1),(-0.07,0.1)], ${list(castleRing(ROOF, -0.04).map((p) => [...p, ROOF - 0.08]))})`,
+  ], WOOD.dark);
+  const back = castleRing(2, 0)[8][1];
+  const lights = [...[-2.5, 0, 2.5].map((x) => [x, back - 0.02, 1.9])];
+  pieces("castle_glass", [
+    ...lights.map((w) => `box(0.9,0.34,1.1) | move${point(w)}`),
+    ...[-1.75, 1.75].map((x) => `box(0.7,0.24,0.8) | move(${x},${n(front)},1.6)`),
+  ], WOOD.glass);
+  pieces("castle_frame", [
+    ...lights.map((w) => `box(1.14,0.4,1.34) | cut(box(0.86,2,1.06)) | add(box(0.07,0.36,1.2)) | move${point(w)}`),
+    ...[-1.75, 1.75].map((x) => `box(0.9,0.3,1) | cut(box(0.66,2,0.76)) | add(box(0.06,0.26,0.9)) | move(${x},${n(front)},1.6)`),
+  ], WOOD.dark);
+
   // Two gas envelopes, one ahead of the other, as on the campaign's map.
-  const LENGTH = 15.5;
-  const RADIUS = 2.75;
+  const LENGTH = 11;
+  const RADIUS = 2.3;
   const profile = (t) => RADIUS * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.72);
   const PROFILE = Array.from({ length: 25 }, (_, i) => i / 24);
   const gores = 12;
-  [["fore", 18.6], ["aft", 6.4]].forEach(([name, row]) => {
+  [["fore", 11.7], ["aft", 4]].forEach(([name, row]) => {
     const y = yOf(row);
-    const z = 7.9;
+    const z = 8.7;
     // Shallow scallops between the battens make the canvas look inflated.
     const rings = PROFILE.map((t) => {
       const radius = Math.max(0.05, profile(t));
@@ -170,13 +235,15 @@ export function shipScript(D) {
     for (const t of [0.22, 0.78]) {
       const armRow = row + (0.5 - t) * (LENGTH / D.CELL);
       for (const side of [1, -1]) {
+        const base = armRow < END ? TOP : 1; // on the castle or on the rail
         const foot = sideAt(0, armRow) - 0.05;
         const top = profile(t);
         const ay = yOf(armRow);
-        arms.push(`tube(bezier([(${n(side * foot)},${n(ay)},0.9),(${n(side * (foot + 0.6))},${n(ay)},4.4),(${n(side * (top + 1.6))},${n(ay)},6.6),(${n(side * top * 0.98)},${n(ay)},${n(z - 0.3)})], segs=14), r=[0.17,0.13,0.09], segs=10)`);
-        for (const shift of [-1.6, 1.6]) {
+        arms.push(`tube(bezier([(${n(side * foot)},${n(ay)},${n(base - 0.1)}),(${n(side * (foot + 0.5))},${n(ay)},${n(base + 2.6)}),(${n(side * (top + 1.4))},${n(ay)},${n(z - 1.5)}),(${n(side * top * 0.98)},${n(ay)},${n(z - 0.3)})], segs=14), r=[0.17,0.13,0.09], segs=10)`);
+        for (const shift of [-1.1, 1.1]) {
           const ropeRow = armRow + shift;
-          ropes.push(`tube([(${n(side * (sideAt(0, ropeRow) - 0.02))},${n(yOf(ropeRow))},1.1),(${n(side * top * 0.9)},${n(ay)},${n(z - top * 0.45)})], r=0.035, segs=5)`);
+          const cleat = ropeRow < END ? TOP + 0.05 : 1.1;
+          ropes.push(`tube([(${n(side * (sideAt(0, ropeRow) - 0.02))},${n(yOf(ropeRow))},${n(cleat)}),(${n(side * top * 0.9)},${n(ay)},${n(z - top * 0.45)})], r=0.035, segs=6)`);
         }
       }
     }
@@ -186,9 +253,9 @@ export function shipScript(D) {
 
   // Fin sails: a curved spar and a billowing membrane behind it.
   const fins = [
-    ["a", 3.2, 9.5, -7.2, 3.4, 3.1],
-    ["b", 7.4, 6.6, -5, 2.2, 2.3],
-    ["c", 21, 7.6, -5.4, 2.8, 2.6],
+    ["a", 4.6, 6.9, -5.4, 2.4, 2.3],
+    ["b", 7.6, 4.9, -3.7, 1.6, 1.7],
+    ["c", 13, 5.6, -4, 2, 1.9],
   ];
   for (const [name, row, reach, sweep, rise, chord] of fins) {
     const root = sideAt(0, row) + 0.15;
@@ -218,7 +285,7 @@ export function shipScript(D) {
       const sparPath = Array.from({ length: 17 }, (_, i) => spar(i / 16));
       const ribs = [0.25, 0.5, 0.75].map((u) => {
         const i = Math.round(u * 16);
-        return `tube(${list(rows.map((r) => [r[i][0], r[i][1], r[i][2] + 0.03]))}, r=0.035, segs=5)`;
+        return `tube(${list(rows.map((r) => [r[i][0], r[i][1], r[i][2] + 0.03]))}, r=0.035, segs=6)`;
       });
       pieces(`spar_${name}_${label}`, [`tube(${list(sparPath)}, r=[0.16,0.11,0.04], segs=8)`, ...ribs], WOOD.dark);
     }
@@ -228,7 +295,7 @@ export function shipScript(D) {
   const sy = sternY(3);
   add(`rudder = extrude2d([(0,-5.6),(2.6,-6.4),(3.9,-4),(3.1,-0.6),(1.2,0.8),(0,0.6)], -0.07, 0.07) | rot(90,0,0) | rot(0,0,90) | move(0,${n(sy + 0.15)},0) | ${WOOD.dark}`);
   add(`_blade = sheet([[(0.12,-0.1,-0.12),(0.7,-0.16,-0.3),(1.35,-0.1,-0.26),(1.7,-0.02,-0.05)],[(0.12,0.1,0.12),(0.7,0.12,0.2),(1.35,0.08,0.2),(1.7,0.02,0.05)]], t=0.05)`);
-  for (const [label, x] of [["port", 3.1], ["starboard", -3.1]]) {
+  for (const [label, x] of [["port", 2.5], ["starboard", -2.5]]) {
     const y = sy + 1.5;
     const blades = [0, 90, 180, 270].map((a) => `(_blade | rot(0,${a},0))`);
     add(`propeller_${label} = cyl(0.26,0.6,segs=20,axis=y) | add(cone(0.24,0.02,0.4) | rot(-90,0,0) | move(0,0.48,0))${blades.map((b) => ` | add(${b})`).join("")} | move(${x},${n(y)},-3.4) | ${WOOD.brass} | pivot((${x},${n(y)},-3.4))`);
@@ -240,11 +307,13 @@ export function shipScript(D) {
   }
 
   // Lanterns at stern and bow.
-  const lamps = [[4.2, yOf(-0.6), 1.1], [-4.2, yOf(-0.6), 1.1], [0, yOf(27.2), 1.35]];
-  const lit = (shape) => lamps.map((p) => `${shape} | move${point(p)}`);
-  pieces("lantern_glass", lit("cyl(0.17,0.42,segs=8) | move(0,0,0.65)"), WOOD.glass);
-  pieces("lantern_post", lit("cyl(0.05,0.46,segs=8,z0=0)"), WOOD.brass);
-  pieces("lantern_foot", lit("cyl(0.22,0.06,segs=8) | move(0,0,0.42)"), WOOD.brass);
-  pieces("lantern_roof", lit("cone(0.26,0.03,0.24,segs=8) | move(0,0,0.99)"), WOOD.brass);
+  const lamps = [[3.7, yOf(-0.8), TOP + 0.08], [-3.7, yOf(-0.8), TOP + 0.08], [0, yOf(17.2), 1.35]];
+  for (const [name, spots] of [["castle_lantern", lamps.slice(0, 2)], ["lantern", lamps.slice(2)]]) {
+    const lit = (shape) => spots.map((p) => `${shape} | move${point(p)}`);
+    pieces(`${name}_glass`, lit("cyl(0.17,0.42,segs=8) | move(0,0,0.65)"), WOOD.glass);
+    pieces(`${name}_post`, lit("cyl(0.05,0.46,segs=8,z0=0)"), WOOD.brass);
+    pieces(`${name}_foot`, lit("cyl(0.22,0.06,segs=8) | move(0,0,0.42)"), WOOD.brass);
+    pieces(`${name}_roof`, lit("cone(0.26,0.03,0.24,segs=8) | move(0,0,0.99)"), WOOD.brass);
+  }
   return lines.join("\n") + "\n";
 }

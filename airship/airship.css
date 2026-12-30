@@ -409,14 +409,44 @@
 
 .plan-hull {
   stroke: #4b2f1d;
-  stroke-width: 0.24;
+  stroke-width: 0.28;
   stroke-linejoin: round;
+}
+
+/* The part of the main deck where nothing can be built. */
+.plan-closed {
+  fill: rgb(47 30 18 / 0.28);
+}
+
+.plan-castle {
+  fill: rgb(255 238 204 / 0.28);
+}
+
+.plan-bulkhead {
+  fill: none;
+  stroke: #4b2f1d;
+  stroke-width: 0.26;
+  stroke-linecap: round;
+}
+
+.plan-room.is-bare .plan-floor {
+  fill: transparent;
 }
 
 .plan-grid {
   fill: rgb(255 244 214 / 0.1);
+}
+
+.plan-grid-lines {
+  fill: none;
   stroke: rgb(255 244 214 / 0.5);
   stroke-width: 0.025;
+}
+
+/* Only there to fill the void: it never gets in the way of the pointer. */
+.plan-clutter {
+  opacity: 0.88;
+  pointer-events: none;
 }
 
 .plan-axis text {
@@ -431,6 +461,11 @@
 
 .plan-floor {
   fill: var(--room);
+}
+
+/* Pictures have a wide clear margin: only the floor of a room can be clicked. */
+.plan image {
+  pointer-events: none;
 }
 
 .plan-wall {
@@ -502,13 +537,21 @@
 
 .plan-ghost {
   fill: rgb(120 200 110 / 0.55);
-  stroke: #eaffdf;
-  stroke-width: 0.04;
   pointer-events: none;
+}
+
+.plan-ghost-rim {
+  fill: none;
+  stroke: #eaffdf;
+  stroke-width: 0.07;
+  stroke-linecap: round;
 }
 
 .plan-ghost.is-bad {
   fill: rgb(200 50 40 / 0.55);
+}
+
+.plan-ghost.is-bad .plan-ghost-rim {
   stroke: #ffd9d3;
 }
 
@@ -536,6 +579,9 @@
 
 .plan.is-over .plan-grid {
   fill: transparent;
+}
+
+.plan.is-over .plan-grid-lines {
   stroke: rgb(255 248 225 / 0.38);
 }
 
@@ -638,7 +684,7 @@
 }
 
 .airship-rooms button,
-.airship-catalogue button {
+.airship-catalogue .airship-entry {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -653,7 +699,7 @@
 }
 
 .airship-rooms button:hover,
-.airship-catalogue button:hover {
+.airship-catalogue .airship-entry:hover {
   background: rgb(138 111 69 / 0.16);
 }
 
@@ -670,14 +716,73 @@
   border-top: 1px solid rgb(138 111 69 / 0.28);
 }
 
-.airship-catalogue button {
+.airship-catalogue .airship-entry {
   align-items: flex-start;
   padding: 10px 8px;
 }
 
-.airship-catalogue button[aria-pressed="true"] {
+.airship-catalogue .airship-entry[aria-pressed="true"] {
   background: rgb(122 31 26 / 0.12);
   box-shadow: inset 3px 0 var(--accent);
+}
+
+.airship-catalogue .airship-entry.is-armed {
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.airship-catalogue div.airship-entry {
+  cursor: default;
+}
+
+.airship-catalogue div.airship-entry:hover {
+  background: transparent;
+}
+
+.airship-spaces {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.airship-catalogue .airship-spaces {
+  padding: 0 8px 12px;
+}
+
+.airship-spaces button {
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.airship-spaces button small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.airship-spaces button:hover:not(:disabled, [aria-pressed="true"]) {
+  background: rgb(138 111 69 / 0.18);
+}
+
+.airship-spaces button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.airship-spaces button[aria-pressed="true"] small {
+  color: inherit;
+}
+
+.airship-spaces button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .airship-type {
@@ -777,6 +882,10 @@
 
 .airship-card > p {
   margin: 10px 0;
+}
+
+.airship-field + .airship-field {
+  margin-top: 14px;
 }
 
 .airship-field span {

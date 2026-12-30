@@ -133,7 +133,7 @@ export async function createScene(container, { onPick, onDeck, onView }) {
 
   /* ---------- Hull and rigging ---------- */
 
-  const zones = { hull: new THREE.Group(), fins: new THREE.Group(), rigging: new THREE.Group() };
+  const zones = { hull: new THREE.Group(), castle: new THREE.Group(), fins: new THREE.Group(), rigging: new THREE.Group() };
   const zoneMaterials = {};
   const propellers = [];
   const buckets = new Map();
@@ -146,7 +146,7 @@ export async function createScene(container, { onPick, onDeck, onView }) {
     if (!node.isMesh) return;
     let name = node.name;
     for (let up = node; up; up = up.parent) if (/^propeller_/.test(up.name)) name = up.name;
-    const zone = /^(envelope|batten|hoop|cap|arm|rope)_/.test(name) ? "rigging" : /^(fin|spar)_/.test(name) ? "fins" : "hull";
+    const zone = /^(envelope|batten|hoop|cap|arm|rope)_/.test(name) ? "rigging" : /^(fin|spar)_/.test(name) ? "fins" : /^castle_/.test(name) ? "castle" : "hull";
     const material = zoneMaterials[zone][node.material.name];
     if (/^propeller_/.test(name)) {
       const mesh = new THREE.Mesh(node.geometry, material);
@@ -216,17 +216,14 @@ export async function createScene(container, { onPick, onDeck, onView }) {
 
   const wallMaterial = wood(0xfff0d8);
   const trimMaterial = wood(0x8a6549);
-  const roofMaterial = wood(0x9c7258);
   const outlineMaterial = new THREE.MeshBasicMaterial({ color: 0xffd36b, toneMapped: false });
   const pickMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const roomMaterials = new Map(
     Object.entries(CATEGORY_TINT).map(([key, tint]) => [key, wood(tint, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })]),
   );
-  const skylightMaterial = new THREE.MeshStandardMaterial({ color: 0xcfe3ea, emissive: 0xffb050, roughness: 0.1 });
-  lampMaterials.push(skylightMaterial);
   const frontSide = new Map();
   const cutMaterials = [
-    ...Object.values(zoneMaterials.hull), floorMaterial, wallMaterial, trimMaterial, roofMaterial, skylightMaterial,
+    ...Object.values(zoneMaterials.hull), ...Object.values(zoneMaterials.castle), floorMaterial, wallMaterial, trimMaterial,
     ...roomMaterials.values(), ...propMaterials.values(),
   ];
 
@@ -240,112 +237,155 @@ export async function createScene(container, { onPick, onDeck, onView }) {
   const boxAt = (width, height, depth, x, y, z) => new THREE.BoxGeometry(width, height, depth).translate(x, y, z);
   const mergeWood = (boxes, options) => woodUv(plain(mergeGeometries(boxes)), options);
 
+  // Shape on the ground of a list of [column, row] points, ready to be laid flat.
+  const groundShape = (points) => new THREE.Shape(points.map(([column, row]) => new THREE.Vector2(worldX(column), -worldZ(row))));
+
+  // A line on the floor between two [column, row] points, wide enough to show
+  // on both sides of a wall.
+  function bar([c1, r1], [c2, r2]) {
+    const [x1, z1, x2, z2] = [worldX(c1), worldZ(r1), worldX(c2), worldZ(r2)];
+    return new THREE.BoxGeometry(0.3, 0.05, Math.hypot(x2 - x1, z2 - z1) + 0.1)
+      .rotateY(Math.atan2(x2 - x1, z2 - z1))
+      .translate((x1 + x2) / 2, 0.05, (z1 + z2) / 2);
+  }
+
+  // A wall that ends against the hull, which leans outwards: its top is longer
+  // than its foot. Measured for one height, so it must not be stretched.
+  function endWall(deck, { line, alongZ }, height) {
+    const top = deck.floor + height;
+    const middle = D.COLUMNS / 2;
+    const axis = alongZ ? 1 : 0;
+    const fixed = line[0][1 - axis];
+    const isWhole = (value) => Math.abs(value - Math.round(value)) < 0.001;
+    const reach = ([column, row]) => {
+      if (!alongZ) return middle + (Math.sign(column - middle) * D.halfAt(top, row)) / D.CELL;
+      const wanted = Math.abs(fixed - middle) * D.CELL;
+      const step = row < D.ROWS / 2 ? -0.02 : 0.02;
+      let end = row;
+      while (Math.abs(end - row) < 2 && D.halfAt(top, end + step) >= wanted) end += step;
+      return end;
+    };
+    const place = alongZ ? (value) => -worldZ(value) : worldX;
+    const foot = line.map((point) => point[axis]);
+    const head = line.map((point, i) => (isWhole(foot[i]) ? foot[i] : reach(point)));
+    // Overlaps the next wall a little, as the straight ones do.
+    const grow = (values) => values.map((value, i) => {
+      const at = place(value);
+      return isWhole(foot[i]) ? at + Math.sign(at - place(values[1 - i])) * 0.06 : at;
+    });
+    const [[a, b], [c, d]] = [grow(foot), grow(head)];
+    const panel = new THREE.Shape([[a, 0], [b, 0], [d, height], [c, height]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const across = alongZ ? worldX(fixed) : worldZ(fixed);
+    const wall = new THREE.ExtrudeGeometry(panel, { depth: 0.12, bevelEnabled: false }).translate(0, 0, -0.06);
+    const trim = new THREE.BoxGeometry(Math.abs(d - c), 0.07, 0.18).translate((c + d) / 2, height + 0.035, 0);
+    for (const geometry of [wall, trim]) {
+      if (alongZ) geometry.rotateY(Math.PI / 2).translate(across, 0, 0);
+      else geometry.translate(0, 0, across);
+    }
+    return { wall, trim };
+  }
+
   function buildDeck(deck) {
     const group = new THREE.Group();
-    const parts = { walls: new THREE.Group(), lengthwise: new THREE.Group(), trims: new THREE.Group(), roofs: new THREE.Group(), picks: [], spots: [], group };
+    const parts = { walls: new THREE.Group(), lengthwise: new THREE.Group(), trims: new THREE.Group(), upper: new THREE.Group(), ends: { low: new THREE.Group(), full: new THREE.Group() }, picks: [], group };
     group.position.y = deck.floor;
     parts.walls.add(parts.lengthwise);
-    group.add(parts.walls, parts.trims, parts.roofs);
+    parts.upper.position.y = D.DECK_HEIGHT; // what stands on the roof of the castle
+    group.add(parts.walls, parts.trims, parts.upper, parts.ends.low, parts.ends.full);
     const fixtures = D.FIXTURES.filter((fixture) => fixture.deck === deck.key);
     const rooms = layout.filter((room) => room.deck === deck.key);
     const spaces = [
-      ...fixtures.map((f) => ({ id: f.id, label: f.name, cells: f.cells, kit: f.kit, category: "ship", open: f.open || f.stairs, bare: true, doors: f.id === "motori" ? [[D.cellId(4, 2), D.cellId(4, 3)]] : [] })),
+      ...fixtures.map((f) => ({ id: f.id, label: f.name, cells: f.cells, kit: f.kit, category: "ship", open: f.id !== "motori", above: f.above, unnamed: !f.kit && f.id !== "ingresso", doors: f.doors ?? [] })),
       ...rooms.map((room) => {
         const type = D.FACILITIES.get(room.type);
-        return { id: room.id, label: D.roomLabel(room), cells: room.cells, kit: type.kit, category: type.category, open: type.open && deck.key === "ponte", doors: D.doorsOf(room, layout) };
+        return { id: room.id, label: D.roomLabel(room), cells: room.cells, kit: type.kit, category: type.category, doors: D.doorsOf(room, layout) };
       }),
     ];
 
     const walls = [];
     const lengthwise = [];
     const trims = [];
-    const rails = [];
-    const roofs = [];
-    const lights = [];
+    const ends = []; // walls that meet the hull: [piece side, along the ship?]
+    const spots = { deck: [], above: [] }; // outline of the selected room
     const drawn = new Set();
     const furniture = new Map();
-    const taken = new Set();
     for (const space of spaces) {
-      const own = new Set(space.cells);
-      space.cells.forEach((cell) => taken.add(cell));
-      if (!(space.bare && space.open)) {
-        const tiles = space.cells.map((cell) => {
-          const tile = new THREE.PlaneGeometry(D.CELL, D.CELL).rotateX(-Math.PI / 2);
-          return tile.translate(worldX(D.cellColumn(cell) + 0.5), 0.012, worldZ(D.cellRow(cell) + 0.5));
-        });
-        const floor = new THREE.Mesh(mergeWood(tiles), roomMaterials.get(space.category));
+      const { pieces: ground, walls: sides, hull } = D.region(deck.key, space.cells);
+      if (!space.open) {
+        const tiles = new THREE.ShapeGeometry(ground.map((piece) => groundShape(piece.shape))).rotateX(-Math.PI / 2).translate(0, 0.012, 0);
+        const floor = new THREE.Mesh(woodUv(plain(tiles)), roomMaterials.get(space.category));
         floor.receiveShadow = true;
         group.add(floor);
       }
+      if (space.id === selected) {
+        const lines = [...sides.map(({ line }) => line), ...hull.flatMap((curve) => curve.slice(1).map((point, i) => [curve[i], point]))];
+        spots[space.above ? "above" : "deck"].push(...lines.map(([a, b]) => bar(a, b)));
+      }
 
       const doorKeys = new Set(space.doors.map(([a, b]) => `${a}-${b}`));
-      for (const cell of space.cells) {
-        const [cx, cz] = [worldX(D.cellColumn(cell) + 0.5), worldZ(D.cellRow(cell) + 0.5)];
-        D.SIDES.forEach(([dc, dr], side) => {
-          const next = D.neighbour(cell, D.SIDES[side]);
-          if (own.has(next)) return;
-          const [x, z] = [cx - dc * D.CELL * 0.5, cz + dr * D.CELL * 0.5];
-          const alongZ = dc !== 0;
-          const strip = (length, offset, thick, height, y) =>
-            alongZ ? boxAt(thick, height, length, x, y, z + offset) : boxAt(length, height, thick, x + offset, y, z);
-          if (space.id === selected) parts.spots.push(strip(D.CELL + 0.1, 0, 0.1, 0.05, 0.05));
-          const key = `${Math.round(x * 100)}/${Math.round(z * 100)}`;
-          if (space.bare && space.open) return;
-          const isDoor = doorKeys.has(`${cell}-${next}`);
-          if (space.open) {
-            if (isDoor) return;
-            rails.push(strip(D.CELL, 0, 0.07, 0.07, 0.92), strip(D.CELL, 0, 0.05, 0.05, 0.5));
-            rails.push(strip(0.09, -D.CELL / 2, 0.09, 0.95, 0.475), strip(0.09, D.CELL / 2, 0.09, 0.95, 0.475));
-            return;
+      for (const { piece, next, side, line } of space.open ? [] : sides) {
+        // Two adjoining rooms share one wall.
+        const key = [`${piece.column}/${piece.row}`, `${piece.column + D.SIDES[side][0]}/${piece.row + D.SIDES[side][1]}`].sort().join(" ");
+        if (drawn.has(key)) continue;
+        drawn.add(key);
+        const alongZ = D.SIDES[side][0] !== 0;
+        const wall = alongZ ? lengthwise : walls;
+        const [x, z] = [worldX((line[0][0] + line[1][0]) / 2), worldZ((line[0][1] + line[1][1]) / 2)];
+        const strip = (length, offset, thick, height, y) =>
+          alongZ ? boxAt(thick, height, length, x, y, z + offset) : boxAt(length, height, thick, x + offset, y, z);
+        const isWhole = Math.abs(Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) - 1) < 0.001;
+        if (!isWhole) {
+          ends.push({ line, alongZ });
+          continue;
+        }
+        // A door in either of two adjoining rooms opens the wall they share.
+        const opened = next && (doorKeys.has(`${piece.owner}-${next.owner}`) ||
+          spaces.some((other) => other !== space && other.doors.some(([a, b]) => a === next.owner && b === piece.owner))) &&
+          D.cellId(piece.column, piece.row) === piece.owner && D.cellId(next.column, next.row) === next.owner;
+        if (opened) {
+          for (const end of [-1, 1]) {
+            wall.push(strip(0.3, end * 0.6, 0.12, 1, 0.5));
+            trims.push(strip(0.34, end * 0.58, 0.18, 0.07, 0.035));
           }
-          // A door in either of two adjoining rooms opens the wall they share.
-          const shared = drawn.has(key);
-          drawn.add(key);
-          const opened = isDoor || spaces.some((other) => other !== space && other.doors.some(([a, b]) => a === next && b === cell));
-          if (shared) return;
-          const wall = alongZ ? lengthwise : walls;
-          if (opened) {
-            for (const end of [-1, 1]) {
-              wall.push(strip(0.3, end * 0.6, 0.12, 1, 0.5));
-              trims.push(strip(0.34, end * 0.58, 0.18, 0.07, 0.035));
-            }
-          } else {
-            wall.push(strip(D.CELL + 0.12, 0, 0.12, 1, 0.5));
-            trims.push(strip(D.CELL + 0.18, 0, 0.18, 0.07, 0.035));
-          }
-        });
-        if (deck.key === "ponte" && !space.open) {
-          roofs.push(boxAt(D.CELL + 0.36, 0.14, D.CELL + 0.36, cx, FULL_WALL + 0.12, cz));
+        } else {
+          wall.push(strip(D.CELL + 0.12, 0, 0.12, 1, 0.5));
+          trims.push(strip(D.CELL + 0.18, 0, 0.18, 0.07, 0.035));
         }
       }
-      if (deck.key === "ponte" && !space.open) {
-        const box = D.bounds(space.cells);
-        lights.push(boxAt(0.9, 0.3, 0.9, worldX(box.column + box.width / 2), FULL_WALL + 0.3, worldZ(box.row + box.length / 2)));
+
+      for (const item of space.kit ? D.furnish(deck.key, space.kit, space.cells, space.doors) : []) {
+        const key = space.above ? `^${item.prop}` : item.prop;
+        if (!furniture.has(key)) furniture.set(key, []);
+        furniture.get(key).push(item);
       }
 
-      for (const item of D.furnish(space.kit, space.cells, space.doors)) {
-        if (!furniture.has(item.prop)) furniture.set(item.prop, []);
-        furniture.get(item.prop).push(item);
-      }
-
-      const volume = mergeGeometries(space.cells.map((cell) =>
-        boxAt(D.CELL, 1, D.CELL, worldX(D.cellColumn(cell) + 0.5), 0.5, worldZ(D.cellRow(cell) + 0.5))));
+      const volume = new THREE.ExtrudeGeometry(ground.map((piece) => groundShape(piece.shape)), { depth: 1, bevelEnabled: false }).rotateX(-Math.PI / 2);
       const pick = new THREE.Mesh(volume, pickMaterial);
-      pick.userData = { id: space.id, deck: deck.key };
-      parts.picks.push(pick);
-      group.add(pick);
       const centre = space.cells.reduce((sum, cell) => [sum[0] + D.cellColumn(cell) + 0.5, sum[1] + D.cellRow(cell) + 0.5], [0, 0]);
-      parts.picks[parts.picks.length - 1].userData.anchor = new THREE.Vector3(
-        worldX(centre[0] / space.cells.length), deck.floor + 1.5, worldZ(centre[1] / space.cells.length));
-      parts.picks[parts.picks.length - 1].userData.label = space.label;
+      const floor = deck.floor + (space.above ? D.DECK_HEIGHT : 0);
+      const anchor = new THREE.Vector3(worldX(centre[0] / space.cells.length), floor + 1.5, worldZ(centre[1] / space.cells.length));
+      pick.userData = { id: space.id, deck: deck.key, label: space.label, above: space.above, unnamed: space.unnamed, floor, anchor };
+      parts.picks.push(pick);
+      (space.above ? parts.upper : group).add(pick);
     }
 
-    // Cannons stand by the rail where nothing has been built.
+    // Odds and ends where nothing has been built. Clicks go straight through them.
+    for (const item of D.clutter(deck.key, layout)) {
+      if (!furniture.has(item.prop)) furniture.set(item.prop, []);
+      furniture.get(item.prop).push(item);
+    }
     if (deck.key === "ponte") {
-      for (const [column, row, back] of [[0, 9, 2], [8, 9, 0], [0, 15, 2], [8, 15, 0]]) {
-        if (taken.has(D.cellId(column, row))) continue;
-        if (!furniture.has("cannon")) furniture.set("cannon", []);
-        furniture.get("cannon").push({ prop: "cannon", column: column + 0.5, row: row + 0.5, back: (back + 2) % 4 });
+      furniture.set("cannon", D.CANNONS.map(([column, row, back]) => ({ prop: "cannon", column: column + 0.5, row: row + 0.5, back })));
+      // A lighter floor marks the inside of the castle.
+      const inside = D.region(deck.key, [...D.usable.ponte].filter((cell) => D.inCastle(deck.key, cell))).pieces;
+      const tiles = new THREE.ShapeGeometry(inside.map((piece) => groundShape(piece.shape))).rotateX(-Math.PI / 2).translate(0, 0.006, 0);
+      const floor = new THREE.Mesh(woodUv(plain(tiles)), roomMaterials.get("basic"));
+      floor.receiveShadow = true;
+      group.add(floor);
+      // Closes the top of the castle's front wall where a deck view cuts it.
+      const half = deck.halfWidth(D.CASTLE_ROWS);
+      for (const side of [-1, 1]) {
+        trims.push(boxAt(half - 0.6, 0.07, 0.2, (side * (half + 0.6)) / 2, 0.035, worldZ(D.CASTLE_ROWS)));
       }
     }
 
@@ -358,23 +398,28 @@ export async function createScene(container, { onPick, onDeck, onView }) {
     mesh(walls, wallMaterial, parts.walls, { upright: true });
     mesh(lengthwise, wallMaterial, parts.lengthwise, { upright: true });
     mesh(trims, trimMaterial, parts.trims);
-    mesh(rails, trimMaterial, group);
-    mesh(roofs, roofMaterial, parts.roofs);
-    mesh(lights, skylightMaterial, parts.roofs);
-    if (parts.spots.length > 0) group.add(new THREE.Mesh(mergeGeometries(parts.spots), outlineMaterial));
+    for (const [variant, height] of [["low", LOW_WALL], ["full", FULL_WALL]]) {
+      // In the side view only the walls across the ship are left standing.
+      const shown = ends.filter(({ alongZ }) => variant === "low" || !alongZ).map((end) => endWall(deck, end, height));
+      mesh(shown.map(({ wall }) => wall), wallMaterial, parts.ends[variant], { upright: true });
+      if (variant === "low") mesh(shown.map(({ trim }) => trim), trimMaterial, parts.ends.low);
+    }
+    if (spots.deck.length > 0) group.add(new THREE.Mesh(mergeGeometries(spots.deck), outlineMaterial));
+    if (spots.above.length > 0) parts.upper.add(new THREE.Mesh(mergeGeometries(spots.above), outlineMaterial));
 
-    for (const [name, items] of furniture) {
-      for (const { geometry, material } of pieces.get(name) ?? []) {
+    for (const [key, items] of furniture) {
+      const above = key.startsWith("^");
+      for (const { geometry, material } of pieces.get(above ? key.slice(1) : key) ?? []) {
         const instances = new THREE.InstancedMesh(geometry, material, items.length);
         items.forEach((item, i) => {
-          quaternion.setFromAxisAngle(UP, BACKS[item.back]);
+          quaternion.setFromAxisAngle(UP, BACKS[item.back] + THREE.MathUtils.degToRad(item.turn ?? 0));
           matrix.compose(new THREE.Vector3(worldX(item.column), 0.015, worldZ(item.row)), quaternion, new THREE.Vector3(1, 1, 1));
           instances.setMatrixAt(i, matrix);
         });
         instances.castShadow = instances.receiveShadow = true;
         instances.frustumCulled = false;
         instances.userData.shared = true;
-        group.add(instances);
+        (above ? parts.upper : group).add(instances);
       }
     }
     ship.add(group);
@@ -494,12 +539,12 @@ export async function createScene(container, { onPick, onDeck, onView }) {
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
   sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
-  Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 24, bottom: -24, near: 20, far: 160 });
+  Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 20, bottom: -20, near: 20, far: 160 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
   const fill = new THREE.HemisphereLight(0xffffff, 0x8a7763, 0);
   scene.add(sun, sun.target, fill);
-  const lamps = [[4.2, 2, -20.4], [-4.2, 2, -20.4], [0, 2.2, 21.3]].map((position) => {
+  const lamps = [[3.7, 5, worldZ(-1)], [-3.7, 5, worldZ(-1)], [0, 2.2, worldZ(17.4)]].map((position) => {
     const lamp = new THREE.PointLight(0xffa94d, 0, 26, 1.6);
     lamp.position.set(...position);
     ship.add(lamp);
@@ -560,6 +605,11 @@ export async function createScene(container, { onPick, onDeck, onView }) {
       quad([sternTop, top], [sternTop + inward, top], [sternLow + inward, low], [sternLow, low]);
       quad([bowTop, top], [bowTop - inward, top], [bowLow - inward, low], [bowLow, low]);
     }
+    // Stern, roof and front beam of the castle.
+    const [roof, front] = [D.DECK_HEIGHT, worldZ(D.CASTLE_ROWS)];
+    const stern = (height) => worldZ(-0.72 - (0.28 * (height - 1)) / 2.95);
+    quad([stern(1.1), 1.1], [stern(1.1) + inward, 1.1], [stern(3.95) + inward, 3.95], [stern(3.95), 3.95]);
+    quad([stern(roof), roof], [front + 0.27, roof], [front + 0.27, roof - 0.18], [stern(roof), roof - 0.18]);
     for (const [height, thick] of [...D.DECKS.map((deck) => [deck.floor, 0.2]), [bottom + 0.24, 0.24]]) {
       const [stern, bow] = ends(height);
       quad([stern, height], [bow, height], [bow, height - thick], [stern, height - thick]);
@@ -589,6 +639,7 @@ export async function createScene(container, { onPick, onDeck, onView }) {
   let dirty = true;
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const heightCut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  const castleCut = new THREE.Plane(new THREE.Vector3(0, -1, 0), LOW_WALL + 0.01);
   const lengthCut = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
 
   function applyView() {
@@ -604,6 +655,7 @@ export async function createScene(container, { onPick, onDeck, onView }) {
     stars.visible = !flat && Boolean(light.night);
     zones.rigging.visible = whole;
     zones.fins.visible = whole || deck === "ponte";
+    zones.castle.visible = whole || deck === "ponte";
     D.DECKS.forEach((item, i) => {
       const parts = decks[item.key];
       const shown = section || (whole ? item.key === "ponte" : i === index);
@@ -613,8 +665,10 @@ export async function createScene(container, { onPick, onDeck, onView }) {
       const height = cut ? LOW_WALL : FULL_WALL;
       parts.walls.scale.y = height;
       parts.trims.position.y = height;
-      parts.roofs.visible = whole;
+      parts.upper.visible = whole;
       parts.lengthwise.visible = !section;
+      parts.ends.low.visible = cut;
+      parts.ends.full.visible = !cut;
       parts.trims.visible = !section;
     });
     for (const [key, rim] of Object.entries(rims)) rim.visible = cut && key === deck;
@@ -631,9 +685,11 @@ export async function createScene(container, { onPick, onDeck, onView }) {
       planes.push(lengthCut);
     }
     const slabs = section ? planes : [];
+    const castle = section ? planes : cut && deck === "ponte" ? [castleCut] : [];
+    const hullMaterials = new Set(Object.values(zoneMaterials.hull));
+    const castleMaterials = new Set(Object.values(zoneMaterials.castle));
     for (const material of cutMaterials) {
-      const hullPart = Object.values(zoneMaterials.hull).includes(material);
-      const next = hullPart ? planes : slabs;
+      const next = hullMaterials.has(material) ? planes : castleMaterials.has(material) ? castle : slabs;
       if ((material.clippingPlanes?.length ?? 0) !== next.length) material.needsUpdate = true;
       material.clippingPlanes = next;
       material.clipShadows = true;
@@ -667,8 +723,8 @@ export async function createScene(container, { onPick, onDeck, onView }) {
   }
 
   const homes = {
-    nave: { from: [39, 13, 47], at: [0, 1.2, 2] },
-    deck: { from: [25, 36, 23], at: [0, 0, 0.5] },
+    nave: { from: [29, 12, 35], at: [0, 1.9, 1.2] },
+    deck: { from: [17, 25, 15], at: [0, 0, 0.6] },
   };
   function flyTo(home, floor, instant) {
     const aspect = Math.max(0.35, perspective.aspect);
@@ -676,7 +732,7 @@ export async function createScene(container, { onPick, onDeck, onView }) {
     const back = aspect < 1.25 ? Math.min(2.1, Math.pow(1.25 / aspect, 0.72)) : 1;
     const target = new THREE.Vector3(...home.at).add(new THREE.Vector3(0, floor, 0));
     const position = new THREE.Vector3(...home.from).multiplyScalar(back).add(new THREE.Vector3(0, floor, 0));
-    controls.maxDistance = Math.max(110, position.length() * 1.3);
+    controls.maxDistance = Math.max(80, position.length() * 1.3);
     if (instant || still.matches) {
       controls.target.copy(target);
       perspective.position.copy(position);
@@ -740,7 +796,8 @@ export async function createScene(container, { onPick, onDeck, onView }) {
       const parts = decks[deck.key];
       if (!parts || !parts.group.visible) continue;
       for (const pick of parts.picks) {
-        const { anchor, label, id } = pick.userData;
+        const { anchor, label, id, above, unnamed, floor } = pick.userData;
+        if (unnamed || (above && !parts.upper.visible)) continue;
         if (view.camera === "fianco" && anchor.x * view.side < -0.8) continue;
         const tag = document.createElement("button");
         tag.type = "button";
@@ -750,7 +807,7 @@ export async function createScene(container, { onPick, onDeck, onView }) {
         tag.addEventListener("click", () => onPick(id, deck.key));
         labels.append(tag);
         // In the side view names hang under the ceiling, clear of the furniture.
-        const at = view.camera === "fianco" ? anchor.clone().setY(deck.floor + 2.4) : anchor;
+        const at = view.camera === "fianco" ? anchor.clone().setY(floor + 2.4) : anchor;
         tags.push({ tag, anchor: at, width: tag.offsetWidth, height: tag.offsetHeight });
       }
     }
@@ -785,11 +842,11 @@ export async function createScene(container, { onPick, onDeck, onView }) {
     raycaster.setFromCamera(pointer, aim());
     if (view.camera === "prospettiva" && view.deck === "nave") {
       // From outside, a click on the ship opens the deck at that height.
-      const hit = raycaster.intersectObjects([zones.hull, ...D.DECK_KEYS.map((key) => floors[key]).filter((f) => f.visible)], true)[0];
+      const hit = raycaster.intersectObjects([zones.hull, zones.castle, ...D.DECK_KEYS.map((key) => floors[key]).filter((f) => f.visible)], true)[0];
       if (hit) onDeck(D.DECK_KEYS[Math.min(2, Math.max(0, Math.ceil(-hit.point.y / D.DECK_HEIGHT - 0.35)))]);
       return;
     }
-    const picks = Object.values(decks).filter((parts) => parts.group.visible).flatMap((parts) => parts.picks);
+    const picks = Object.values(decks).filter((parts) => parts.group.visible).flatMap((parts) => parts.picks.filter((pick) => !pick.userData.above || parts.upper.visible));
     const hit = raycaster.intersectObjects(picks, false).find(
       ({ point }) => view.camera !== "fianco" || point.x * view.side > -0.2,
     );

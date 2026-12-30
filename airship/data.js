@@ -7,32 +7,39 @@ window.AirshipData = (() => {
   /* ---------- Hull ---------- */
 
   const CELL = 1.5; // metres per square (5 feet)
-  const COLUMNS = 9; // A (port) to I (starboard)
-  const ROWS = 26; // 1 (stern) to 26 (bow)
+  const COLUMNS = 7; // A (port) to G (starboard)
+  const ROWS = 16; // 1 (stern) to 16 (bow)
   const DECK_HEIGHT = 3;
+  const CASTLE_ROWS = 3; // rows at the stern covered by the aftercastle
 
   // Half width of the hull in metres at a given row, stern to bow.
+  //
+  // The hull is sized for the largest bastion of the campaign (level 13): three
+  // basic rooms (one Cramped, two Roomy) and five special ones (two Cramped,
+  // two Roomy, one Vast), all at their maximum area. That makes
+  // 4 + 2x16 + 2x4 + 2x16 + 36 = 112 squares to build on: 16 in the castle, 60
+  // below deck, 36 in the hold. Corridor, stairs and engines come on top.
   const DECKS = [
     {
       key: "ponte",
       name: "Ponte principale",
       short: "Ponte",
       floor: 0,
-      outline: [[-0.5, 5], [2, 6.4], [4, 7.05], [18, 7.05], [20.5, 6.2], [23.5, 4], [25.5, 1.9], [27, 0.12]],
+      outline: [[-0.5, 4.3], [1, 5.05], [2, 5.35], [4, 5.65], [10.5, 5.65], [12.5, 4.9], [14.5, 3.2], [16, 1.5], [17, 0.12]],
     },
     {
       key: "sottocoperta",
       name: "Sottocoperta",
       short: "Sottocoperta",
       floor: -DECK_HEIGHT,
-      outline: [[-0.2, 4.5], [2, 6.1], [4, 6.95], [18, 6.95], [20, 6.1], [23, 3.9], [25, 1.7], [26.2, 0.12]],
+      outline: [[-0.2, 3.95], [2, 5], [3, 5.3], [4.5, 5.55], [10, 5.55], [11, 5.3], [13, 3.95], [14.2, 2.5], [15.2, 1.1], [16.2, 0.12]],
     },
     {
       key: "stiva",
       name: "Stiva",
       short: "Stiva",
       floor: -2 * DECK_HEIGHT,
-      outline: [[0.4, 2.4], [2, 3.9], [4, 5.45], [17, 5.45], [20, 4.2], [22.5, 2.2], [24.5, 0.12]],
+      outline: [[0.3, 1.9], [1, 2.7], [2, 3.8], [4, 4.3], [7, 4.2], [8, 3.8], [10, 2.35], [11, 1.2], [12, 0.6], [14, 0.12]],
     },
   ];
   const DECK_KEYS = DECKS.map((deck) => deck.key);
@@ -123,7 +130,7 @@ window.AirshipData = (() => {
   const inGrid = (column, row) => column >= 0 && column < COLUMNS && row >= 0 && row < ROWS;
 
   function readCell(text) {
-    const match = /^([a-i])(\d{1,2})$/i.exec(text.trim());
+    const match = /^([a-g])(\d{1,2})$/i.exec(text.trim());
     if (!match) return null;
     const row = Number(match[2]) - 1;
     return row >= 0 && row < ROWS ? cellId(match[1].toUpperCase().charCodeAt(0) - 65, row) : null;
@@ -176,21 +183,37 @@ window.AirshipData = (() => {
   }
 
   // Parts of the ship itself: they cannot be moved or built over.
+  // walk: people pass through; stairs: the same, and they lead to other decks;
+  // above: stands on the roof of the castle and takes no room below it.
   const FIXTURES = [
-    { id: "timone", deck: "ponte", name: "Timone", cells: rectangle(3, 1, 3, 2), kit: "timone", open: true,
-      text: "Da qui si governa l'aeronave. È il posto di chi sta alla navigazione." },
-    { id: "botola", deck: "ponte", name: "Botola", cells: rectangle(4, 12, 1, 2), kit: "botola", stairs: true,
+    { id: "timone", deck: "ponte", name: "Timone", cells: rectangle(2, 0, 3, 2), kit: "timone", above: true,
+      text: "Sta sul tetto del cassero: da lì si governa l'aeronave. Ci si arriva dalle due scalette." },
+    { id: "ingresso", deck: "ponte", name: "Cassero", cells: rectangle(3, 2, 1, 1), walk: true,
+      text: "La parte coperta a poppa, sotto il timone: sul ponte si costruisce solo qui dentro. Le stanze si aprono su questo ingresso, o l'una sull'altra." },
+    { id: "scaletta-a", deck: "ponte", name: "Scaletta del timone", cells: rectangle(1, 3, 1, 2), kit: "scale", walk: true,
+      text: "Sale al timone, sul tetto del cassero." },
+    { id: "scaletta-b", deck: "ponte", name: "Scaletta del timone", cells: rectangle(5, 3, 1, 2), kit: "scale", walk: true,
+      text: "Sale al timone, sul tetto del cassero." },
+    { id: "botola", deck: "ponte", name: "Botola", cells: rectangle(4, 4, 1, 2), kit: "botola", stairs: true,
       text: "Scende in sottocoperta." },
-    { id: "motori", deck: "sottocoperta", name: "Sala motori", cells: rectangle(2, 0, 5, 3), kit: "motori",
+    { id: "motori", deck: "sottocoperta", name: "Sala motori", cells: rectangle(1, 0, 5, 3), kit: "motori",
+      doors: [[cellId(3, 2), cellId(3, 3)]],
       text: "Il cuore elementale che tiene in aria la nave, e le trasmissioni delle eliche." },
-    { id: "scale", deck: "sottocoperta", name: "Scale", cells: rectangle(4, 12, 1, 2), kit: "scale", stairs: true,
-      text: "Salgono al ponte principale e scendono nella stiva." },
-    { id: "fax", deck: "sottocoperta", name: "Fax del Caveau", cells: rectangle(8, 12, 1, 1), kit: "fax", open: true,
+    { id: "corridoio", deck: "sottocoperta", name: "Corridoio", cells: rectangle(3, 3, 1, 7), walk: true,
+      text: "Resta sempre libero: collega le stanze alle scale e alla sala motori." },
+    { id: "fax", deck: "sottocoperta", name: "Fax del Caveau", cells: rectangle(4, 3, 1, 1), kit: "fax", open: true,
       text: "Riceve messaggi e oggetti a bordo, e manda messaggi agli indirizzi della Rubrica." },
-    { id: "scala-stiva", deck: "stiva", name: "Scale", cells: rectangle(4, 12, 1, 2), kit: "scale", stairs: true,
+    { id: "scale", deck: "sottocoperta", name: "Scale", cells: rectangle(4, 4, 1, 2), kit: "scale", stairs: true,
+      text: "Salgono al ponte principale e scendono nella stiva." },
+    { id: "pianerottolo", deck: "stiva", name: "Pianerottolo", cells: rectangle(3, 4, 1, 2), walk: true,
+      text: "Resta sempre libero, davanti alle scale." },
+    { id: "scala-stiva", deck: "stiva", name: "Scale", cells: rectangle(4, 4, 1, 2), kit: "scale", stairs: true,
       text: "Salgono in sottocoperta." },
   ];
 
+  const CANNONS = [[0, 7, 0], [6, 7, 2], [0, 10, 0], [6, 10, 2]]; // column, row, side at the back
+
+  // Squares that lie entirely inside the hull.
   const usable = Object.fromEntries(
     DECKS.map((deck) => {
       const cells = new Set();
@@ -207,10 +230,155 @@ window.AirshipData = (() => {
   const fixtureCells = Object.fromEntries(
     DECK_KEYS.map((key) => [
       key,
-      new Map(FIXTURES.filter((f) => f.deck === key).flatMap((f) => f.cells.map((cell) => [cell, f]))),
+      new Map(FIXTURES.filter((f) => f.deck === key && !f.above).flatMap((f) => f.cells.map((cell) => [cell, f]))),
     ]),
   );
-  const isBuildable = (deck, cell) => usable[deck].has(cell) && !fixtureCells[deck].has(cell);
+  const inCastle = (deck, cell) => deck === "ponte" && cellRow(cell) < CASTLE_ROWS;
+  const buildable = Object.fromEntries(
+    DECK_KEYS.map((key) => [
+      key,
+      new Set([...usable[key]].filter((cell) => !fixtureCells[key].has(cell) && (key !== "ponte" || inCastle(key, cell)))),
+    ]),
+  );
+  const isBuildable = (deck, cell) => buildable[deck].has(cell);
+
+  /* ---------- Following the hull ---------- */
+
+  // The squares stop short of the curved sides. What is left between them and
+  // the hull is shared out in "pieces", one per square of a grid that also goes
+  // around the real one: every piece belongs to the nearest usable square, and
+  // to the room built on it. Rooms thus reach the hull, while their size is
+  // still counted in whole squares.
+  const SKIN = 0.2; // thickness of the hull in metres
+  const MIDDLE = COLUMNS / 2;
+  const insides = new Map();
+
+  // Half width inside the hull, in metres, at a height and row (0 outside it).
+  function halfAt(height, row) {
+    if (!insides.has(height)) {
+      const outline = hullOutline(height, SKIN);
+      insides.set(height, outline.slice(0, outline.length / 2));
+    }
+    const side = insides.get(height);
+    if (row < side[0][0] || row > side[side.length - 1][0]) return 0;
+    const i = Math.max(1, side.findIndex(([end]) => end >= row));
+    const [[r1, x1], [r2, x2]] = [side[i - 1], side[i]];
+    return x1 + ((x2 - x1) * (row - r1)) / (r2 - r1);
+  }
+
+  function makePieces(deck) {
+    const pieces = new Map();
+    const half = (row) => halfAt(deck.floor, row) / CELL;
+    half(0);
+    const side = insides.get(deck.floor);
+    const start = side[0][0];
+    // The very tip of the bow is solid wood.
+    const end = side[side.length - 1 - [...side].reverse().findIndex(([, x]) => x >= 0.35)][0];
+    const rows = [...usable[deck.key]].map(cellRow);
+    const [first, last] = [Math.min(...rows), Math.max(...rows)];
+    const columnsOf = (row) => [...usable[deck.key]].filter((cell) => cellRow(cell) === row).map(cellColumn);
+    const ownerOf = (column, row) => {
+      const near = Math.min(last, Math.max(first, row));
+      const columns = columnsOf(near);
+      return cellId(Math.min(Math.max(...columns), Math.max(Math.min(...columns), column)), near);
+    };
+
+    for (let row = Math.floor(start); row < end; row++) {
+      const [from, to] = [Math.max(row, start), Math.min(row + 1, end)];
+      const stops = [from, ...side.map(([r]) => r).filter((r) => r > from && r < to), to];
+      const samples = [];
+      stops.forEach((stop, i) => {
+        if (i > 0) {
+          // Where the hull crosses the lines between columns.
+          const [r1, r2] = [stops[i - 1], stop];
+          const [h1, h2] = [half(r1), half(r2)];
+          const crossings = [];
+          for (let line = 0.5; line < MIDDLE + 1; line++) {
+            if ((h1 - line) * (h2 - line) < 0) crossings.push([r1 + ((line - h1) / (h2 - h1)) * (r2 - r1), line]);
+          }
+          samples.push(...crossings.sort((a, b) => a[0] - b[0]));
+        }
+        samples.push([stop, half(stop)]);
+      });
+
+      for (let column = -1; column <= COLUMNS; column++) {
+        const run = samples
+          .map(([r, h]) => ({ r, left: Math.max(column, MIDDLE - h), right: Math.min(column + 1, MIDDLE + h), h }))
+          .filter(({ left, right }) => right - left > -1e-6);
+        if (run.length < 2 || !run.some(({ left, right }) => right - left > 0.01)) continue;
+        const span = (points) => (points.length > 1 && Math.hypot(
+          points[points.length - 1][0] - points[0][0], points[points.length - 1][1] - points[0][1]) > 0.02
+          ? [points[0], points[points.length - 1]] : null);
+        const across = ({ r, left, right }) => span([[left, r], [right, r]]);
+        const atStern = run[0].r === from;
+        const atBow = run[run.length - 1].r === to;
+        const curves = [
+          run.filter(({ h }) => MIDDLE - h >= column - 1e-6).map(({ r, left }) => [left, r]),
+          run.filter(({ h }) => MIDDLE + h <= column + 1 + 1e-6).map(({ r, right }) => [right, r]),
+        ];
+        if (atStern && from === start) curves.push([[run[0].left, start], [run[0].right, start]]);
+        pieces.set(`${column}/${row}`, {
+          column, row, owner: ownerOf(column, row),
+          shape: [...run.map(({ r, left }) => [left, r]), ...run.map(({ r, right }) => [right, r]).reverse()]
+            .filter(([c, r], i, all) => i === 0 || Math.hypot(c - all[i - 1][0], r - all[i - 1][1]) > 1e-4),
+          // Straight sides in the order of SIDES (null where the hull is), and the curved ones.
+          sides: [
+            span(run.filter(({ h }) => MIDDLE + h >= column + 1 - 1e-6).map(({ r }) => [column + 1, r])),
+            atBow ? across(run[run.length - 1]) : null,
+            span(run.filter(({ h }) => MIDDLE - h <= column + 1e-6).map(({ r }) => [column, r])),
+            atStern && from !== start ? across(run[0]) : null,
+          ],
+          hull: curves.filter((curve) => span(curve)),
+        });
+      }
+    }
+    return pieces;
+  }
+  const pieces = Object.fromEntries(DECKS.map((deck) => [deck.key, makePieces(deck)]));
+  const pieceAt = (deck, column, row) => pieces[deck].get(`${column}/${row}`) ?? null;
+  const beside = (deck, piece, side) => pieceAt(deck, piece.column + SIDES[side][0], piece.row + SIDES[side][1]);
+  // The square a point of the plan belongs to, margins included.
+  const ownerAt = (deck, column, row) => pieceAt(deck, Math.floor(column), Math.floor(row))?.owner ?? null;
+
+  // A room as it is drawn: its pieces, the straight walls and the hull it touches.
+  function region(deck, cells) {
+    const own = new Set(cells);
+    const mine = [...pieces[deck].values()].filter((piece) => own.has(piece.owner));
+    const walls = [];
+    for (const piece of mine) {
+      piece.sides.forEach((line, side) => {
+        const next = beside(deck, piece, side);
+        if (line && !(next && own.has(next.owner))) walls.push({ piece, next, side, line });
+      });
+    }
+    return { pieces: mine, walls, hull: mine.flatMap((piece) => piece.hull) };
+  }
+
+  // How far a piece of furniture can go from its place towards a side before it
+  // touches the hull or leaves the room, in squares (negative: it has to come in).
+  function slack(deck, own, column, row, side, depth) {
+    const [dc, dr] = SIDES[side];
+    const fits = (shift) => [-0.28, 0.28].every((along) => {
+      const c = column + dc * (shift + depth) + dr * along;
+      const r = row + dr * (shift + depth) + dc * along;
+      const owner = ownerAt(deck, c, r);
+      return owner !== null && own.has(owner) &&
+        Math.abs(c - MIDDLE) * CELL <= halfAt(DECKS.find((d) => d.key === deck).floor, r) - 0.03;
+    });
+    let shift = 0;
+    if (fits(0)) while (shift < 1 && fits(shift + 0.05)) shift += 0.05;
+    else while (shift > -0.3 && !fits(shift)) shift -= 0.05;
+    return shift;
+  }
+
+  // Can people walk on this square of the ship? (Rooms are not considered.)
+  function isWalkable(deck, cell) {
+    const fixture = fixtureCells[deck].get(cell);
+    return usable[deck].has(cell) && (!fixture || Boolean(fixture.walk || fixture.stairs));
+  }
+  // The front wall of the castle only opens at its entrance.
+  const isBulkhead = (deck, a, b) =>
+    inCastle(deck, a) !== inCastle(deck, b) && ![a, b].some((cell) => fixtureCells[deck].get(cell)?.id === "ingresso");
 
   /* ---------- Orders ---------- */
 
@@ -239,29 +407,32 @@ window.AirshipData = (() => {
   /* ---------- Catalogue ---------- */
 
   const SPACES = [
-    { key: "cramped", en: "Cramped", it: "Angusta", max: 4, cost: 500, days: 20 },
-    { key: "roomy", en: "Roomy", it: "Spaziosa", max: 16, cost: 1000, days: 45 },
-    { key: "vast", en: "Vast", it: "Enorme", max: 36, cost: 3000, days: 125 },
+    { key: "cramped", en: "Cramped", it: "Angusta", min: 1, max: 4, cost: 500, days: 20 },
+    { key: "roomy", en: "Roomy", it: "Spaziosa", min: 5, max: 16, cost: 1000, days: 45 },
+    { key: "vast", en: "Vast", it: "Enorme", min: 17, max: 36, cost: 3000, days: 125 },
   ];
   const ENLARGE = [{ cost: 500, days: 25 }, { cost: 2000, days: 80 }];
   const spaceIndex = (squares) => SPACES.findIndex((space) => squares <= space.max);
   const spaceOf = (squares) => SPACES[spaceIndex(squares)] ?? SPACES[2];
+  const fitsSpace = (space, squares) => squares >= SPACES[space].min && squares <= SPACES[space].max;
+  const spaceRange = (space) => `${SPACES[space].min}-${SPACES[space].max} riquadri`;
 
   const FACILITIES = new Map();
-  const basic = (id, en, it, kit, text, extra) =>
-    FACILITIES.set(id, { id, en, it, kit, text, category: "basic", size: [3, 3], ...extra });
+  // space: the usual one (index in SPACES); spaces: all those allowed.
+  const basic = (id, en, it, space, kit, text) =>
+    FACILITIES.set(id, { id, en, it, kit, text, space, spaces: [0, 1, 2], category: "basic" });
   const special = (id, en, it, level, space, hirelings, order, kit, text, extra) =>
     FACILITIES.set(id, {
       id, en, it, level, space, hirelings, category: order, order, kit, text,
-      size: [[2, 2], [4, 4], [4, 9]][space], ...extra,
+      spaces: extra?.enlarge && space < 2 ? [space, 2] : [space], ...extra,
     });
 
-  basic("bedroom", "Bedroom", "Camera da letto", "letti", "Cuccette e bauli per dormire a bordo.", { size: [3, 4] });
-  basic("dining-room", "Dining Room", "Sala da pranzo", "pranzo", "Tavoli e panche per tutto l'equipaggio.", { size: [4, 4] });
-  basic("kitchen", "Kitchen", "Cucina", "cucina", "Fornelli, dispensa e piani di lavoro.");
-  basic("parlor", "Parlor", "Salotto", "salotto", "Un posto comodo per ricevere ospiti o parlare con calma.");
-  basic("courtyard", "Courtyard", "Cortile", "cortile", "Uno spazio aperto con panche e piante, ideale sul ponte.", { open: true, size: [4, 4] });
-  basic("storage", "Storage", "Ripostiglio", "deposito", "Casse e scaffali per l'attrezzatura comune.", { size: [2, 2] });
+  basic("bedroom", "Bedroom", "Camera da letto", 0, "letti", "Cuccette e bauli per dormire a bordo.");
+  basic("dining-room", "Dining Room", "Sala da pranzo", 1, "pranzo", "Tavoli e panche per tutto l'equipaggio.");
+  basic("kitchen", "Kitchen", "Cucina", 1, "cucina", "Fornelli, dispensa e piani di lavoro.");
+  basic("parlor", "Parlor", "Salotto", 1, "salotto", "Un posto comodo per ricevere ospiti o parlare con calma.");
+  basic("courtyard", "Courtyard", "Cortile", 1, "cortile", "Un cortile al coperto, con panche e piante.");
+  basic("storage", "Storage", "Ripostiglio", 1, "deposito", "Casse e scaffali per l'attrezzatura comune.");
 
   const ARCANE = "usare un focus arcano o uno strumento come focus da incantatore";
   const HOLY = "usare un simbolo sacro o un focus druidico come focus da incantatore";
@@ -278,7 +449,7 @@ window.AirshipData = (() => {
   special("barrack", "Barrack", "Caserma", 5, 1, 1, "recruit", "letti",
     "Alloggia fino a dodici difensori del Bastion; ogni ordine ne recluta fino a quattro.", { repeat: true, enlarge: true });
   special("garden", "Garden", "Giardino", 5, 1, 1, "harvest", "giardino",
-    "Decorativo, alimentare, di erbe o di veleni: a ogni raccolto dà ciò che vi cresce.", { repeat: true, enlarge: true, open: true });
+    "Decorativo, alimentare, di erbe o di veleni: a ogni raccolto dà ciò che vi cresce.", { repeat: true, enlarge: true });
   special("library", "Library", "Biblioteca", 5, 1, 1, "research", "libri",
     "Una settimana di ricerche su un argomento a scelta frutta fino a tre informazioni vere.");
   special("sanctuary", "Sanctuary", "Santuario", 5, 1, 1, "craft", "santuario",
@@ -300,7 +471,7 @@ window.AirshipData = (() => {
   special("dragonmark-outpost", "Dragonmark Outpost", "Avamposto del marchio del drago", 5, 1, 1, "empower", "studio",
     "L'ufficio di una casata del marchio del drago, a cui chiedere favori.", { needs: "fama 10+ con una casata del marchio del drago", source: EBERRON });
   special("rookery", "Rookery", "Corvaia", 5, 0, 1, "craft", "corvi",
-    "Corvi messaggeri che consegnano brevi lettere e procurano talismani delle Nebbie.", { source: RAVENLOFT, open: true });
+    "Corvi messaggeri che consegnano brevi lettere e procurano talismani delle Nebbie.", { source: RAVENLOFT });
   special("seance-parlor", "Séance Parlor", "Salotto delle sedute spiritiche", 5, 0, 1, "research", "occulto",
     "Un tavolo dove interrogare gli spiriti e farsi predire il futuro.", { source: RAVENLOFT });
 
@@ -322,17 +493,17 @@ window.AirshipData = (() => {
   special("theater", "Theater", "Teatro", 9, 2, 4, "empower", "teatro",
     "Palco e platea: chi partecipa a uno spettacolo può ottenere un dado di ispirazione.");
   special("training-area", "Training Area", "Palestra", 9, 2, 4, "empower", "palestra",
-    "Istruttori, bersagli e pesi: una settimana di allenamento dà un vantaggio in combattimento.", { repeat: true, open: true });
+    "Istruttori, bersagli e pesi: una settimana di allenamento dà un vantaggio in combattimento.", { repeat: true });
   special("trophy-room", "Trophy Room", "Sala dei trofei", 9, 1, 1, "research", "trofei",
     "Cimeli da studiare: danno informazioni o, con fortuna, un piccolo oggetto magico.");
   special("infirmary", "Infirmary", "Infermeria", 9, 1, 2, "craft", "infermeria",
     "Cure per malati e feriti; produce antitossine e pozioni di guarigione.", { needs: "competenza in Medicina", enlarge: true, source: RAVENLOFT });
   special("emerald-enclave-grove", "Emerald Enclave Grove", "Bosco dell'Enclave di Smeraldo", 9, 2, 2, "recruit", "giardino",
-    "Un rifugio di alberi e acqua corrente per le creature della natura.", { needs: "far parte dell'Enclave di Smeraldo", source: FAERUN, open: true });
+    "Un rifugio di alberi e acqua corrente per le creature della natura.", { needs: "far parte dell'Enclave di Smeraldo", source: FAERUN });
   special("lords-alliance-noble-residence", "Lords' Alliance Noble Residence", "Residenza nobiliare dell'Alleanza dei Lord", 9, 2, 1, "recruit", "salotto",
     "Un appartamento di lusso, con maggiordomo, per ospitare nobili influenti.", { needs: "far parte dell'Alleanza dei Lord", source: FAERUN });
   special("order-of-the-gauntlet-tournament-field", "Order of the Gauntlet Tournament Field", "Campo da torneo dell'Ordine del Guanto", 9, 2, 1, "empower", "palestra",
-    "Un'area recintata per duelli e tornei, con posto per il pubblico.", { needs: "far parte dell'Ordine del Guanto", source: FAERUN, open: true });
+    "Un'area recintata per duelli e tornei, con posto per il pubblico.", { needs: "far parte dell'Ordine del Guanto", source: FAERUN });
   special("kundarak-vault", "Kundarak Vault", "Camera blindata Kundarak", 9, 0, 1, "trade", "tesoro",
     "Un deposito extradimensionale raggiungibile da ogni banca della casata.", { needs: "fama 15+ con la casata Kundarak", source: EBERRON });
   special("navigators-helm", "Navigator's Helm", "Timone del navigatore", 9, 0, 1, "empower", "timone",
@@ -352,7 +523,7 @@ window.AirshipData = (() => {
   special("menagerie", "Menagerie", "Serraglio", 13, 2, 2, "recruit", "stalla",
     "Recinti per un massimo di quattro creature grandi, che difendono il Bastion.");
   special("observatory", "Observatory", "Osservatorio", 13, 1, 1, "empower", "osservatorio",
-    "Un telescopio puntato sul cielo e sul Piano Astrale: permette di contattare altri piani.", { needs: "usare un focus da incantatore", open: true });
+    "Un telescopio puntato sul cielo e sul Piano Astrale: permette di contattare altri piani.", { needs: "usare un focus da incantatore" });
   special("pub", "Pub", "Taverna", 13, 1, 1, "research", "taverna",
     "Una bevanda magica alla spina e una rete di spie nei dintorni.", { enlarge: true });
   special("reliquary", "Reliquary", "Reliquiario", 13, 0, 1, "harvest", "tesoro",
@@ -406,6 +577,7 @@ window.AirshipData = (() => {
     display: { depth: 0.6 }, trophy: { depth: 0.35 }, safe: { depth: 0.85 }, bar: { depth: 0.68 },
     war_table: { size: [2, 1] }, telescope: { size: [1, 1] }, helm: { size: [1, 1] }, engine: { size: [2, 1] },
     fax: { depth: 0.65 }, hatch: { size: [1, 2] }, stairs: { size: [1, 2] }, cannon: { size: [1, 1] },
+    rope_coil: { depth: 0.6 }, boards: { depth: 0.55 }, bucket: { depth: 0.4 }, sailcloth: { depth: 0.45 }, anchor: { depth: 0.8 },
   };
 
   // icon: piece shown in the catalogue. focus: against the wall opposite the
@@ -453,7 +625,7 @@ window.AirshipData = (() => {
   // Places the furniture of a room, always in the same way for the same shape.
   // Returns { prop, column, row, back }: position in squares, and the side of
   // SIDES the back of the piece looks at.
-  function furnish(kitName, cells, doors = []) {
+  function furnish(deck, kitName, cells, doors = []) {
     const kit = KITS[kitName];
     const own = new Set(cells);
     const free = new Set(cells);
@@ -464,11 +636,18 @@ window.AirshipData = (() => {
       cells.reduce((sum, cell) => sum + cellColumn(cell) + 0.5, 0) / cells.length,
       cells.reduce((sum, cell) => sum + cellRow(cell) + 0.5, 0) / cells.length,
     ];
-    const wallsOf = (cell) => [0, 1, 2, 3].filter((side) => !own.has(neighbour(cell, SIDES[side])));
+    // A side of a square is a wall unless the room goes on there, margins included.
+    const wallsOf = (cell) => [0, 1, 2, 3].filter((side) => {
+      const next = pieceAt(deck, cellColumn(cell) + SIDES[side][0], cellRow(cell) + SIDES[side][1]);
+      return !next || next.owner === cell || !own.has(next.owner);
+    });
     const wallLength = [0, 1, 2, 3].map((side) => cells.filter((cell) => wallsOf(cell).includes(side)).length);
 
     const againstWall = (prop, column, row, side) => {
-      const gap = 0.5 - ((PROPS[prop].depth ?? 1) / 2 + 0.12) / CELL;
+      const deep = ((PROPS[prop].depth ?? 1) / 2 + 0.12) / CELL;
+      const next = pieceAt(deck, Math.floor(column) + SIDES[side][0], Math.floor(row) + SIDES[side][1]);
+      const toHull = !next || own.has(next.owner); // no straight wall there: go on to the hull
+      const gap = 0.5 - deep + (toHull ? slack(deck, own, column + SIDES[side][0] * (0.5 - deep), row + SIDES[side][1] * (0.5 - deep), side, deep - 0.05) : 0);
       placed.push({ prop, column: column + SIDES[side][0] * gap, row: row + SIDES[side][1] * gap, back: side });
     };
 
@@ -574,6 +753,66 @@ window.AirshipData = (() => {
     return placed;
   }
 
+  // Things left lying about where nothing has been built. They only decorate:
+  // each square decides for itself, so building on one does not stir the others.
+  const LITTER = ["crates", "barrel", "crate", "sailcloth", "sacks", "boards", "barrel", "crates", "chest", "rope_coil", "crate", "sacks"];
+  const WITH_BUCKET = new Set(["crates", "crate", "barrel", "sacks"]);
+  // Nothing is ever built on the open deck, so what lies there is laid out by hand.
+  const ON_DECK = [
+    ["sailcloth", 0.42, 4.7, 0], ["crates", 6.5, 5.1, 2, 12], ["bucket", 6.35, 5.8, 2], ["sacks", 6.55, 6.4, 2, -8],
+    ["barrel", 0.42, 8.55, 0], ["barrel", 0.45, 9.1, 0, 40], ["rope_coil", 1.35, 8.9, 0, 20],
+    ["crate", 6.55, 8.9, 2, -14], ["bucket", 5.95, 9.3, 2],
+    ["crates", 3.1, 8.3, 0, 14], ["crate", 3.95, 8.75, 1, -20], ["barrel", 3.2, 9.15, 0], ["rope_coil", 4.5, 8.05, 0, 60],
+    ["boards", 2.6, 6.7, 0, 24], ["bucket", 1.9, 6.1, 0],
+    ["sailcloth", 6.45, 12.05, 2, 6], ["sacks", 0.75, 12.0, 0, 10], ["boards", 4.4, 11.6, 1, -12],
+    ["anchor", 3.5, 14.3, 1, 8], ["rope_coil", 2.55, 13.7, 0, 30], ["barrel", 5.0, 13.5, 2],
+  ].map(([prop, column, row, back, turn = 0]) => ({ prop, column, row, back, turn }));
+  function clutter(deck, rooms) {
+    const occupied = occupancy(rooms, deck);
+    const doors = [
+      ...rooms.filter((room) => room.deck === deck).flatMap((room) => doorsOf(room, rooms)),
+      ...FIXTURES.filter((f) => f.deck === deck).flatMap((f) => f.doors ?? []),
+    ];
+    const kept = new Set(doors.map(([, outside]) => outside)); // nobody trips on the way in
+    const items = deck === "ponte" ? [...ON_DECK] : [];
+    for (const cell of usable[deck]) {
+      if (!isBuildable(deck, cell) || occupied.has(cell) || fixtureCells[deck].has(cell) || kept.has(cell)) continue;
+      const [column, row] = [cellColumn(cell) + 0.5, cellRow(cell) + 0.5];
+      const noise = (n) => {
+        const value = Math.sin((cell + 1) * 127.1 + n * 311.7 + DECK_KEYS.indexOf(deck) * 74.7) * 43758.5453;
+        return value - Math.floor(value);
+      };
+      const bySide = SIDES.map((_, side) => side).filter((side) => {
+        const next = pieceAt(deck, cellColumn(cell) + SIDES[side][0], cellRow(cell) + SIDES[side][1]);
+        return !next || next.owner === cell;
+      });
+      const passage = SIDES.some((side) => {
+        const fixture = fixtureCells[deck].get(neighbour(cell, side));
+        return fixture?.walk || fixture?.stairs;
+      });
+      const chance = bySide.length > 0 ? 0.8 : passage ? 0 : 0.42;
+      if (noise(1) >= chance) continue;
+
+      const prop = LITTER[Math.floor(noise(2) * LITTER.length)];
+      const turn = Math.round((noise(3) - 0.5) * 50);
+      const spot = (name, along, n) => {
+        const side = bySide[0];
+        const deep = (PROPS[name].depth / 2 + 0.1) / CELL;
+        if (side === undefined) {
+          return { prop: name, column: column + along + (noise(n) - 0.5) * 0.2, row: row + (noise(n + 1) - 0.5) * 0.4, back: Math.floor(noise(n + 2) * 4), turn };
+        }
+        const [dc, dr] = SIDES[side];
+        const [c, r] = [column + dr * along, row + dc * along];
+        const out = slack(deck, new Set([cell]), c, r, side, deep);
+        return { prop: name, column: c + dc * out, row: r + dr * out, back: side, turn };
+      };
+      const pair = !passage && noise(4) < 0.5 && WITH_BUCKET.has(prop);
+      items.push(spot(prop, pair ? -0.17 : 0, 5));
+      if (pair) items.push(spot("bucket", 0.35, 9));
+    }
+    return items;
+  }
+
   /* ---------- Layout text ---------- */
 
   // One room per entry, entries separated by ";" (or a new line):
@@ -650,7 +889,9 @@ window.AirshipData = (() => {
         continue;
       }
       if (!cells.every((cell) => isBuildable(deck, cell))) {
-        fail("esce dallo scafo o copre una parte fissa della nave");
+        fail(deck === "ponte" && cells.some((cell) => usable.ponte.has(cell) && !inCastle(deck, cell))
+          ? "sul ponte si costruisce solo dentro il cassero"
+          : "esce dallo scafo o copre una parte fissa della nave");
         continue;
       }
       if (cells.some((cell) => taken[deck].has(cell))) {
@@ -661,8 +902,9 @@ window.AirshipData = (() => {
         fail("i riquadri non sono tutti collegati");
         continue;
       }
-      if (cells.length > SPACES[2].max) {
-        fail(`supera i ${SPACES[2].max} riquadri`);
+      const { spaces } = FACILITIES.get(type);
+      if (!spaces.some((space) => fitsSpace(space, cells.length))) {
+        fail(`ha ${cells.length} riquadri, ma ${spaces.map((space) => `una stanza ${SPACES[space].en} ne ha ${SPACES[space].min}-${SPACES[space].max}`).join(" e ")}`);
         continue;
       }
       cells.forEach((cell) => taken[deck].add(cell));
@@ -693,14 +935,20 @@ window.AirshipData = (() => {
   }
 
   // Doors chosen by hand while they still lead somewhere, otherwise one is put
-  // on the longest side that faces a walkway (or, failing that, another room).
+  // on the longest side that faces a corridor or, failing that, whatever is there.
   function doorsOf(room, rooms) {
     const occupied = occupancy(rooms, room.deck);
     const own = new Set(room.cells);
-    const isOpen = (cell) => cell !== null && !own.has(cell) && usable[room.deck].has(cell) &&
-      !(fixtureCells[room.deck].has(cell) && !fixtureCells[room.deck].get(cell).stairs);
+    const isOpen = (inside, outside) => outside !== null && !own.has(outside) &&
+      isWalkable(room.deck, outside) && !isBulkhead(room.deck, inside, outside);
+    // Corridors come first, then empty squares, the foot of the stairs, other rooms.
+    const worth = (cell) => {
+      if (occupied.has(cell)) return 0;
+      const fixture = fixtureCells[room.deck].get(cell);
+      return fixture?.walk ? 3 : fixture ? 1 : 2;
+    };
 
-    const chosen = (room.doors ?? []).filter(([a, b]) => isDoorway(room.cells, a, b) && isOpen(b));
+    const chosen = (room.doors ?? []).filter(([a, b]) => isDoorway(room.cells, a, b) && isOpen(a, b));
     if (chosen.length > 0) return chosen;
 
     const middle = bounds(room.cells);
@@ -709,13 +957,13 @@ window.AirshipData = (() => {
     SIDES.forEach((side, index) => {
       const edges = room.cells
         .map((cell) => [cell, neighbour(cell, side)])
-        .filter(([, outside]) => isOpen(outside));
-      const free = edges.filter(([, outside]) => !occupied.has(outside));
+        .filter(([inside, outside]) => isOpen(inside, outside));
       for (const [inside, outside] of edges) {
         const offCentre = index % 2 === 0
           ? Math.abs(cellRow(inside) - centre[1])
           : Math.abs(cellColumn(inside) - centre[0]);
-        const score = (occupied.has(outside) ? 0 : 1000 + free.length * 10) - offCentre;
+        const alike = edges.filter(([, other]) => worth(other) === worth(outside)).length;
+        const score = worth(outside) * 1000 + alike * 10 - offCentre;
         if (!best || score > best.score) best = { score, door: [inside, outside] };
       }
     });
@@ -736,7 +984,7 @@ window.AirshipData = (() => {
         const cell = queue.pop();
         for (const side of SIDES) {
           const next = neighbour(cell, side);
-          if (next === null || seen.has(next) || !usable[deck].has(next)) continue;
+          if (next === null || seen.has(next) || !isWalkable(deck, next) || isBulkhead(deck, cell, next)) continue;
           if (occupied.get(cell) !== occupied.get(next) && !passages.has(`${cell}-${next}`)) continue;
           seen.add(next);
           queue.push(next);
@@ -745,6 +993,88 @@ window.AirshipData = (() => {
       lost.push(...here.filter((room) => !seen.has(room.cells[0])));
     }
     return lost;
+  }
+
+  /* ---------- Shaping rooms ---------- */
+
+  function freeCells(rooms, deck, ignore = null) {
+    const occupied = occupancy(rooms.filter((room) => room.id !== ignore), deck);
+    return new Set([...buildable[deck]].filter((cell) => !occupied.has(cell)));
+  }
+
+  // The squares of a set that can be reached from one of them.
+  function connectedTo(cells, from) {
+    if (!cells.has(from)) return [];
+    const seen = new Set([from]);
+    const queue = [from];
+    while (queue.length > 0) {
+      const cell = queue.pop();
+      for (const side of SIDES) {
+        const next = neighbour(cell, side);
+        if (next === null || seen.has(next) || !cells.has(next)) continue;
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+    return [...seen].sort((a, b) => a - b);
+  }
+
+  // A rectangle trimmed to the squares that are free: this is how rooms follow
+  // the curve of the hull. Keeps the piece around "from", or the largest one.
+  function trim(free, box, from = null) {
+    const inside = new Set(box.filter((cell) => free.has(cell)));
+    if (from !== null && inside.has(from)) return connectedTo(inside, from);
+    let best = [];
+    while (inside.size > 0) {
+      const piece = connectedTo(inside, inside.values().next().value);
+      piece.forEach((cell) => inside.delete(cell));
+      if (piece.length > best.length) best = piece;
+    }
+    return best;
+  }
+
+  // Best room of a given space that contains some squares: as large as allowed,
+  // compact, and as close to a rectangle as the hull lets it be. Null if there
+  // is not enough space for even the smallest one.
+  function fitRoom(free, seeds, space) {
+    const { min, max } = SPACES[space];
+    if (seeds.length === 0 || seeds.length > max || !seeds.every((cell) => free.has(cell))) return null;
+    const core = bounds(seeds);
+    const middle = [core.column + core.width / 2, core.row + core.length / 2];
+    let best = null;
+    for (let width = core.width; width <= COLUMNS; width++) {
+      for (let length = core.length; length <= ROWS && width * length <= max * 2; length++) {
+        for (let column = Math.max(0, core.column + core.width - width); column <= Math.min(core.column, COLUMNS - width); column++) {
+          for (let row = Math.max(0, core.row + core.length - length); row <= Math.min(core.row, ROWS - length); row++) {
+            const cells = connectedTo(new Set(rectangle(column, row, width, length).filter((cell) => free.has(cell))), seeds[0]);
+            if (cells.length < min || cells.length > max || !seeds.every((cell) => cells.includes(cell))) continue;
+            const missing = width * length - cells.length;
+            const score = cells.length - 0.45 * missing - 0.5 * Math.abs(width - length) -
+              0.3 * Math.hypot(column + width / 2 - middle[0], row + length / 2 - middle[1]);
+            if (!best || score > best.score) best = { score, cells };
+          }
+        }
+      }
+    }
+    if (best) return best.cells;
+
+    // No trimmed rectangle will do: spread out square by square.
+    const cells = new Set(seeds);
+    while (cells.size < max) {
+      let next = null;
+      for (const cell of cells) {
+        for (const side of SIDES) {
+          const beside = neighbour(cell, side);
+          if (beside === null || cells.has(beside) || !free.has(beside)) continue;
+          const distance = Math.hypot(cellColumn(beside) + 0.5 - middle[0], cellRow(beside) + 0.5 - middle[1]);
+          if (!next || distance < next.distance) next = { distance, cell: beside };
+        }
+      }
+      if (!next) break;
+      cells.add(next.cell);
+    }
+    const spread = [...cells].sort((a, b) => a - b);
+    return spread.length >= min && isConnected(spread) ? spread : null;
   }
 
   /* ---------- Rules ---------- */
@@ -762,11 +1092,7 @@ window.AirshipData = (() => {
     for (const room of rooms) {
       const type = FACILITIES.get(room.type);
       const label = roomLabel(room);
-      const size = spaceIndex(room.cells.length);
       if (type.level > level) notes.push({ room, text: `${label}: serve il livello ${type.level}.` });
-      if (type.level && size > type.space && !(type.enlarge && size === 2)) {
-        notes.push({ room, text: `${label}: ${room.cells.length} riquadri, ma al massimo ne occupa ${SPACES[type.space].max}.` });
-      }
       if (type.level && !type.repeat && seen.has(room.type)) {
         notes.push({ room, text: `${type.it}: a bordo può essercene una sola.` });
       }
@@ -778,10 +1104,10 @@ window.AirshipData = (() => {
     return notes;
   }
 
-  // What the DM has to approve, compared with the official layout.
-  function changes(before, after) {
-    const list = [];
-    const same = (a, b) => a.length === b.length && a.every((cell, i) => cell === b[i]);
+  // Which official room each room of a draft comes from: Map(room -> old room),
+  // and the official rooms that are gone.
+  const same = (a, b) => a.length === b.length && a.every((cell, i) => cell === b[i]);
+  function pairUp(before, after) {
     const rest = [...before];
     const take = (test) => {
       const index = rest.findIndex(test);
@@ -801,16 +1127,22 @@ window.AirshipData = (() => {
         if (old) exact.set(room, old);
       }
     }
+    return { pairs: exact, gone: rest };
+  }
 
+  // What the DM has to approve, compared with the official layout.
+  function changes(before, after) {
+    const list = [];
+    const { pairs, gone } = pairUp(before, after);
     for (const room of after) {
       const type = FACILITIES.get(room.type);
-      const old = exact.get(room);
+      const old = pairs.get(room);
       const label = roomLabel(room);
       const deck = DECKS.find((d) => d.key === room.deck).name.toLowerCase();
       const size = spaceIndex(room.cells.length);
       if (!old) {
         const price = type.level ? {} : SPACES[size];
-        list.push({ text: `Nuova: ${label} (${deck}, ${room.cells.length} riquadri)`, cost: price.cost ?? 0, days: price.days ?? 0, special: Boolean(type.level) });
+        list.push({ text: `Nuova: ${label}, ${SPACES[size].en} (${deck}, ${room.cells.length} riquadri)`, cost: price.cost ?? 0, days: price.days ?? 0, special: Boolean(type.level) });
         continue;
       }
       if (old.type !== room.type) {
@@ -824,13 +1156,15 @@ window.AirshipData = (() => {
           cost: steps.reduce((sum, step) => sum + step.cost, 0),
           days: steps.reduce((sum, step) => sum + step.days, 0),
         });
+      } else if (size < oldSize) {
+        list.push({ text: `${label} ridotta: da ${SPACES[oldSize].en} a ${SPACES[size].en}`, cost: 0, days: 0 });
       } else if (old.deck !== room.deck || !same(old.cells, room.cells)) {
         list.push({ text: `${label} spostata o ridisegnata`, cost: 0, days: 0 });
       }
       if (old.name !== room.name) list.push({ text: `${roomLabel(old)} ora si chiama ${label}`, cost: 0, days: 0 });
       if (writeDoors(old) !== writeDoors(room)) list.push({ text: `${label}: porte cambiate`, cost: 0, days: 0 });
     }
-    for (const room of rest) list.push({ text: `Tolta: ${roomLabel(room)}`, cost: 0, days: 0 });
+    for (const room of gone) list.push({ text: `Tolta: ${roomLabel(room)}`, cost: 0, days: 0 });
     return list;
   }
 
@@ -839,8 +1173,9 @@ window.AirshipData = (() => {
   return {
     CELL, COLUMNS, ROWS, DECK_HEIGHT, DECKS, DECK_KEYS, FIXTURES, PROPS, KITS, ORDERS, SPACES, FACILITIES, SIDES,
     cellId, cellColumn, cellRow, cellName, inGrid, rectangle, bounds, isRectangle, isConnected, neighbour,
-    HULL_LEVELS, hullOutline, isBuildable, usable, fixtureCells, findOrder, spaceOf, spaceIndex,
+    HULL_LEVELS, hullOutline, CASTLE_ROWS, inCastle, isBuildable, isWalkable, isBulkhead, buildable, usable, fixtureCells,
+    findOrder, spaceOf, spaceIndex, fitsSpace, spaceRange, freeCells, trim, fitRoom, pairUp,
     readLayout, writeLayout, readCell, isDoorway, doorsOf, occupancy, unreachable, roomLabel,
-    slotsAtLevel, check, changes, cleanName, furnish,
+    slotsAtLevel, check, changes, cleanName, furnish, clutter, CANNONS, halfAt, pieces, ownerAt, region,
   };
 })();

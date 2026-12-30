@@ -8,7 +8,7 @@
 window.Airship = (() => {
   const D = window.AirshipData;
   const VIEW = "aeronave";
-  const DRAFT_KEY = "realm-explorer-airship-draft";
+  const DRAFT_KEY = "realm-explorer-airship-draft-2"; // 2: the smaller hull
   const VIEW_KEY = "realm-explorer-airship-view";
   const SVG = "http://www.w3.org/2000/svg";
   const PROP_NAMES = Object.keys(D.PROPS);
@@ -35,7 +35,7 @@ window.Airship = (() => {
     side: 1,
     light: "giorno",
     selected: null,
-    tool: null, // { type } to place a room, "shape" or "doors" to edit one
+    tool: null, // { type, space } to place a room, "shape" or "doors" to edit one
     ghost: null,
     undo: [],
     redo: [],
@@ -146,53 +146,28 @@ window.Airship = (() => {
     say(`Tolta dalla bozza: ${label}. Puoi tornare indietro con Annulla.`);
   }
 
-  function fits(deck, cells, ignore = null) {
-    if (cells.length === 0 || cells.length > D.SPACES[2].max) return false;
-    const occupied = D.occupancy(rooms().filter((room) => room.id !== ignore), deck);
-    return cells.every((cell) => D.isBuildable(deck, cell) && !occupied.has(cell)) && D.isConnected(cells);
-  }
+  // Rooms keep the space they were built with: 1-4 squares if Cramped, 5-16 if
+  // Roomy, 17-36 if Vast. Only roomCard() can move them to another one.
+  const spaceIndexOf = (room) => D.spaceIndex(room.cells.length);
+  const limits = (space) => `una stanza ${D.SPACES[space].en} va da ${D.SPACES[space].min} a ${D.SPACES[space].max} riquadri`;
 
-  function block(column, row, width, length) {
-    if (column < 0 || row < 0 || column + width > D.COLUMNS || row + length > D.ROWS) return [];
-    return D.rectangle(column, row, width, length);
+  const free = (deck, ignore = null) => D.freeCells(rooms(), deck, ignore);
+  function fits(cells, space, available) {
+    return D.fitsSpace(space, cells.length) && cells.every((cell) => available.has(cell)) && D.isConnected(cells);
   }
-
-  // Best rectangle for a room around a square: the usual size if there is
-  // space, otherwise the largest one that still contains that square.
-  function findPlace(deck, cell, [w, l]) {
-    if (!fits(deck, [cell])) return null;
-    const [column, row] = [D.cellColumn(cell), D.cellRow(cell)];
-    const sizes = [];
-    for (let width = 1; width <= Math.max(w, l); width++) {
-      for (let length = 1; length <= Math.max(w, l); length++) {
-        if (width * length <= w * l) sizes.push([width, length]);
-      }
-    }
-    const rank = ([a, b]) => a * b * 10 + (a === w && b === l ? 5 : 0) - Math.abs(a - b);
-    sizes.sort((a, b) => rank(b) - rank(a));
-    for (const [width, length] of sizes) {
-      let best = null;
-      for (let c = column - width + 1; c <= column; c++) {
-        for (let r = row - length + 1; r <= row; r++) {
-          const cells = block(c, r, width, length);
-          if (!fits(deck, cells)) continue;
-          const score = Math.abs(c + width / 2 - column - 0.5) + Math.abs(r + length / 2 - row - 0.5);
-          if (!best || score < best.score) best = { score, cells };
-        }
-      }
-      if (best) return best.cells;
-    }
-    return null;
+  // Why some squares cannot be a room of that space.
+  function refusal(deck, cells, space) {
+    if (cells.length > 0 && !D.fitsSpace(space, cells.length)) return `Sono ${count(cells.length, "riquadro", "riquadri")}: ${limits(space)}.`;
+    return deck === "ponte" ? "Sul ponte si costruisce solo dentro il cassero." : "Lì non ci sta: serve spazio libero dentro lo scafo.";
   }
 
   function placeRoom(deck, cells, typeId) {
     const type = D.FACILITIES.get(typeId);
-    const max = type.level ? D.SPACES[type.space].max : D.SPACES[2].max;
     const room = { id: newId(), deck, type: typeId, cells, name: "", doors: [] };
     state.tool = null;
     state.selected = room.id;
     commit((list) => [...list, room]);
-    say(cells.length > max ? `Aggiunta alla bozza: ${type.it}. Supera però i ${max} riquadri previsti.` : `Aggiunta alla bozza: ${type.it}, ${count(cells.length, "riquadro", "riquadri")}.`);
+    say(`Aggiunta alla bozza: ${type.it}, ${D.spaceOf(cells.length).en} da ${count(cells.length, "riquadro", "riquadri")}.`);
   }
 
   function select(id, redraw = true) {
@@ -208,9 +183,11 @@ window.Airship = (() => {
     if (tool?.type) {
       state.selected = null;
       if (narrow.matches) openPanel(false);
-      say(coarse.matches ? "Tocca un riquadro libero per costruire." : "Clicca un riquadro libero, oppure trascina per scegliere la misura.");
+      const { en } = D.SPACES[tool.space];
+      say(coarse.matches ? `Tocca dove costruirla: ${en}, ${D.spaceRange(tool.space)}.` : `${en}, ${D.spaceRange(tool.space)}: clicca un punto libero, oppure trascina per scegliere la misura.`);
     } else if (tool === "shape") {
-      say("Tocca o trascina sui riquadri per aggiungerli o toglierli.");
+      const room = roomById(state.selected);
+      say(`Tocca o trascina sui riquadri per aggiungerli o toglierli: ${D.spaceRange(spaceIndexOf(room))}, ora ${room.cells.length}.`);
     } else if (tool === "doors") {
       say("Tocca un lato della stanza per aprire o chiudere una porta.");
     } else {
@@ -224,11 +201,24 @@ window.Airship = (() => {
     cells.forEach((cell) => (adding ? next.add(cell) : next.delete(cell)));
     const sorted = [...next].sort((a, b) => a - b);
     if (sorted.length === room.cells.length) return;
-    if (!fits(room.deck, sorted, room.id)) {
-      say(sorted.length === 0 ? "Per toglierla del tutto usa Demolisci." : "Così non si può: i riquadri devono restare collegati, liberi e al massimo 36.");
-      return;
+    const space = spaceIndexOf(room);
+    if (!D.fitsSpace(space, sorted.length)) {
+      return say(sorted.length === 0 ? "Per toglierla del tutto usa Demolisci." : `Così sarebbero ${sorted.length}: ${limits(space)}.`);
     }
+    if (!fits(sorted, space, free(room.deck, room.id))) return say("Così non si può: i riquadri devono essere liberi e restare collegati.");
     updateRoom(room.id, { cells: sorted });
+    say(`${D.roomLabel(room)}: ${sorted.length} riquadri su ${D.SPACES[space].max}.`);
+  }
+
+  // Moves a room to another space, growing or shrinking it where it stands.
+  function setSpace(room, space) {
+    const own = new Set(room.cells);
+    const available = free(room.deck, room.id);
+    const door = D.doorsOf(room, rooms())[0]?.[0] ?? room.cells[0];
+    const cells = space > spaceIndexOf(room) ? D.fitRoom(available, room.cells, space) : D.fitRoom(own, [door], space);
+    if (!cells) return say(`Qui non c'è posto: ${limits(space)}. Spostala o libera dello spazio.`);
+    updateRoom(room.id, { cells });
+    say(`${D.roomLabel(room)} ora è ${D.SPACES[space].en}: ${count(cells.length, "riquadro", "riquadri")}.`);
   }
 
   function toggleDoor(room, inside, outside) {
@@ -236,15 +226,15 @@ window.Airship = (() => {
     const current = D.doorsOf(room, all);
     const same = ([a, b]) => a === inside && b === outside;
     if (!D.usable[room.deck].has(outside)) return say("Lì c'è la fiancata: niente porte sul vuoto.");
-    const fixture = D.fixtureCells[room.deck].get(outside);
-    if (fixture && !fixture.stairs) return say(`Lì c'è già: ${fixture.name}.`);
+    if (D.isBulkhead(room.deck, inside, outside)) return say("Dal cassero si esce solo dal suo ingresso, al centro.");
+    if (!D.isWalkable(room.deck, outside)) return say(`Lì c'è già: ${D.fixtureCells[room.deck].get(outside).name}.`);
     if (current.some(same) && current.length === 1) return say("Serve almeno una porta: aprine prima un'altra.");
     updateRoom(room.id, { doors: current.some(same) ? current.filter((door) => !same(door)) : [...current, [inside, outside]] });
   }
 
   /* ---------- Plan drawing ---------- */
 
-  const FRAME = { from: -1.7, to: 28.2, left: -1.25, right: 10.25 }; // rows and columns shown
+  const FRAME = { from: -1.7, to: D.ROWS + 2, left: -1.25, right: D.COLUMNS + 1.25 }; // rows and columns shown
 
   // Bow to the right on wide screens, upwards on tall ones.
   function makeGeometry(horizontal) {
@@ -259,13 +249,14 @@ window.Airship = (() => {
 
   const pathOf = (geometry, points) =>
     points.map(([column, row], i) => `${i ? "L" : "M"}${geometry.at(column, row).map((v) => v.toFixed(3)).join(" ")}`).join("") + "Z";
-  const squares = (geometry, cells) =>
-    cells
-      .map((cell) => {
-        const [c, r] = [D.cellColumn(cell), D.cellRow(cell)];
-        return pathOf(geometry, [[c, r], [c + 1, r], [c + 1, r + 1], [c, r + 1]]);
-      })
-      .join("");
+  const guns = D.CANNONS.map(([column, row, back]) => ({ prop: "cannon", column: column + 0.5, row: row + 0.5, back }));
+
+  // A room (or any set of squares) as it looks on board: where it touches the
+  // sides of the ship it follows their curve.
+  const floorOf = (geometry, deck, cells) => D.region(deck, cells).pieces.map(({ shape: points }) => pathOf(geometry, points)).join("");
+  const wallsOf = (geometry, deck, cells) => D.region(deck, cells).walls.map(({ line }) => segment(geometry, line)).join("");
+  const rimOf = (geometry, deck, cells) =>
+    wallsOf(geometry, deck, cells) + D.region(deck, cells).hull.map((curve) => pathOf(geometry, curve).slice(0, -1)).join("");
 
   // The edge between a square and its neighbour, as two [column, row] corners.
   function edge(cell, side) {
@@ -278,17 +269,6 @@ window.Airship = (() => {
     ][side];
   }
   const segment = (geometry, [a, b]) => `M${geometry.at(...a).join(" ")}L${geometry.at(...b).join(" ")}`;
-
-  function borders(geometry, cells) {
-    const own = new Set(cells);
-    let path = "";
-    for (const cell of cells) {
-      D.SIDES.forEach((side, i) => {
-        if (!own.has(D.neighbour(cell, side))) path += segment(geometry, edge(cell, i));
-      });
-    }
-    return path;
-  }
 
   function doorPath(geometry, [inside, outside]) {
     const side = D.SIDES.findIndex((s) => D.neighbour(inside, s) === outside);
@@ -304,7 +284,7 @@ window.Airship = (() => {
     const [sx, sy] = [index % SHEET_COLUMNS, Math.floor(index / SHEET_COLUMNS)];
     return shape(
       "g",
-      { transform: `translate(${x.toFixed(3)} ${y.toFixed(3)}) rotate(${geometry.turn[item.back]})` },
+      { transform: `translate(${x.toFixed(3)} ${y.toFixed(3)}) rotate(${geometry.turn[item.back] - (item.turn ?? 0)})` },
       shape(
         "svg",
         { x: -SIZE / 2, y: -SIZE / 2, width: SIZE, height: SIZE, viewBox: `${sx} ${sy} 1 1` },
@@ -341,6 +321,30 @@ window.Airship = (() => {
     return node;
   }
 
+  // The castle seen from above without its roof: outer walls and entrance.
+  function castleShapes(geometry, over) {
+    if (over) return [];
+    const end = D.CASTLE_ROWS;
+    const half = (row) => deckInfo("ponte").halfWidth(row) / D.CELL;
+    const middle = D.COLUMNS / 2;
+    const steps = Array.from({ length: 13 }, (_, i) => -0.5 + ((end + 0.5) * i) / 12);
+    const outline = [
+      ...steps.map((row) => [middle - half(row), row]).reverse(),
+      ...steps.map((row) => [middle + half(row), row]),
+    ];
+    const wall = [[middle - 0.45, end], ...outline, [middle + 0.45, end]]; // open at the entrance
+    return [
+      shape("path", { d: pathOf(geometry, outline), class: "plan-castle" }),
+      shape("path", { d: pathOf(geometry, wall).slice(0, -1), class: "plan-bulkhead" }),
+    ];
+  }
+
+  // Handles only make sense for rectangles, whole or trimmed by what is around.
+  function isTrimmed(room) {
+    const box = D.bounds(room.cells);
+    return D.trim(free(room.deck, room.id), D.rectangle(box.column, box.row, box.width, box.length), room.cells[0]).length === room.cells.length;
+  }
+
   function drawPlan(plan) {
     const { svg, deck, geometry } = plan;
     const over = state.mode === "3d"; // the 3D picture is right behind the plan
@@ -369,12 +373,24 @@ window.Airship = (() => {
       );
     }
 
+    if (deck === "ponte") svg.append(...castleShapes(geometry, over));
+    if (!over) svg.append(shape("g", { class: "plan-clutter" }, ...[...D.clutter(deck, layout), ...(deck === "ponte" ? guns : [])].map((item) => sprite(geometry, item))));
     if (editing) {
-      const free = [...D.usable[deck]].filter((cell) => D.isBuildable(deck, cell));
-      svg.append(shape("path", { d: squares(geometry, free), class: "plan-grid" }));
+      // Everything that is not marked by the grid belongs to the ship.
+      if (deck === "ponte") {
+        const { halfWidth, end } = deckInfo(deck);
+        const rows = Array.from({ length: 29 }, (_, i) => D.CASTLE_ROWS + ((end - 0.05 - D.CASTLE_ROWS) * i) / 28);
+        const edge = (side) => rows.map((row) => [D.COLUMNS / 2 + (side * (halfWidth(row) - 0.15)) / D.CELL, row]);
+        svg.append(shape("path", { d: pathOf(geometry, [...edge(-1), ...edge(1).reverse()]), class: "plan-closed" }));
+      }
+      const plots = [...D.buildable[deck]];
+      svg.append(
+        shape("path", { d: floorOf(geometry, deck, plots), class: "plan-grid" }),
+        shape("path", { d: plots.map((cell) => rimOf(geometry, deck, [cell])).join(""), class: "plan-grid-lines" }),
+      );
       const names = shape("g", { class: "plan-axis" });
       for (let c = 0; c < D.COLUMNS; c++) {
-        const [x, y] = geometry.at(c + 0.5, geometry.horizontal ? -1.2 : 27.6);
+        const [x, y] = geometry.at(c + 0.5, geometry.horizontal ? -1.2 : D.ROWS + 1.4);
         const text = shape("text", { x, y: y + 0.12 });
         text.textContent = String.fromCharCode(65 + c);
         names.append(text);
@@ -389,8 +405,8 @@ window.Airship = (() => {
     }
 
     const spaces = [
-      ...D.FIXTURES.filter((f) => f.deck === deck).map((f) => ({
-        id: f.id, cells: f.cells, label: f.name, kit: f.kit, category: "ship", doors: [], quiet: f.cells.length < 3, fixed: true,
+      ...D.FIXTURES.filter((f) => f.deck === deck && !f.above).map((f) => ({
+        id: f.id, cells: f.cells, label: f.name, kit: f.kit, category: "ship", doors: f.doors ?? [], quiet: f.walk || f.cells.length < 3, bare: f.walk, fixed: true,
       })),
       ...layout.filter((room) => room.deck === deck).map((room) => {
         const type = D.FACILITIES.get(room.type);
@@ -400,29 +416,32 @@ window.Airship = (() => {
     const names = shape("g", { class: "plan-names" });
     for (const space of spaces) {
       const group = shape("g", {
-        class: `plan-room${space.fixed ? " is-fixed" : ""}${space.id === state.selected ? " is-selected" : ""}`,
+        class: `plan-room${space.fixed ? " is-fixed" : ""}${space.bare ? " is-bare" : ""}${space.id === state.selected ? " is-selected" : ""}`,
         "data-room": space.id, "data-category": space.category, tabindex: 0, role: "button",
         "aria-label": `${space.label}, ${count(space.cells.length, "riquadro", "riquadri")}`,
       });
       const title = shape("title");
       title.textContent = space.label;
-      group.append(title, shape("path", { d: squares(geometry, space.cells), class: "plan-floor" }));
-      if (!over) for (const item of D.furnish(space.kit, space.cells, space.doors)) group.append(sprite(geometry, item));
+      group.append(title, shape("path", { d: floorOf(geometry, deck, space.cells), class: "plan-floor" }));
+      if (!over && space.kit) for (const item of D.furnish(deck, space.kit, space.cells, space.doors)) group.append(sprite(geometry, item));
       if (!space.quiet) {
-        group.append(shape("path", { d: borders(geometry, space.cells), class: "plan-wall" }));
+        group.append(shape("path", { d: wallsOf(geometry, deck, space.cells), class: "plan-wall" }));
         for (const door of space.doors) group.append(shape("path", { d: doorPath(geometry, door), class: "plan-door" }));
         const label = labelOf(geometry, space.label, space.cells);
         if (label) names.append(label);
       }
       svg.append(group);
     }
+    if (deck === "ponte" && !layout.some((room) => room.deck === deck)) {
+      names.append(labelOf(geometry, "Cassero", [...D.buildable[deck]]));
+    }
     svg.append(names);
 
     const selected = layout.find((room) => room.id === state.selected && room.deck === deck);
     if (selected && editing) {
-      svg.append(shape("path", { d: borders(geometry, selected.cells), class: "plan-outline" }));
-      if (!state.tool && D.isRectangle(selected.cells)) {
-        const box = D.bounds(selected.cells);
+      svg.append(shape("path", { d: rimOf(geometry, deck, selected.cells), class: "plan-outline" }));
+      const box = D.bounds(selected.cells);
+      if (!state.tool && isTrimmed(selected)) {
         for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
           const [x, y] = geometry.at(box.column + cx * box.width, box.row + cy * box.length);
           svg.append(shape("g", { class: "plan-handle", "data-corner": `${cx}${cy}` },
@@ -431,18 +450,20 @@ window.Airship = (() => {
         }
       }
     }
-    plan.ghost = shape("path", { class: "plan-ghost" });
+    plan.ghost = shape("g", { class: "plan-ghost" }, shape("path"), shape("path", { class: "plan-ghost-rim" }));
     svg.append(plan.ghost);
     drawGhost(plan);
   }
 
   function drawGhost(plan) {
     const ghost = state.ghost?.deck === plan.deck ? state.ghost : null;
-    plan.ghost.setAttribute("d", ghost ? squares(plan.geometry, ghost.cells) : "");
+    const [fill, rim] = plan.ghost.children;
+    fill.setAttribute("d", ghost ? floorOf(plan.geometry, plan.deck, ghost.cells) : "");
+    rim.setAttribute("d", ghost ? rimOf(plan.geometry, plan.deck, ghost.cells) : "");
     plan.ghost.classList.toggle("is-bad", Boolean(ghost && !ghost.ok));
   }
-  function showGhost(deck, cells, ok) {
-    state.ghost = cells ? { deck, cells, ok } : null;
+  function showGhost(deck, cells, ok, from = null) {
+    state.ghost = cells ? { deck, cells, ok, from } : null;
     plans.forEach(drawGhost);
   }
 
@@ -453,10 +474,6 @@ window.Airship = (() => {
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
     return plan.geometry.back(point.x, point.y);
   }
-  const cellAt = ([column, row]) => {
-    const [c, r] = [Math.floor(column), Math.floor(row)];
-    return D.inGrid(c, r) ? D.cellId(c, r) : null;
-  };
   function between(a, b) {
     const [c1, c2] = [D.cellColumn(a), D.cellColumn(b)].sort((x, y) => x - y);
     const [r1, r2] = [D.cellRow(a), D.cellRow(b)].sort((x, y) => x - y);
@@ -472,7 +489,7 @@ window.Airship = (() => {
     svg.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || drag) return;
       const start = gridPoint(plan, event);
-      const cell = cellAt(start);
+      const cell = D.ownerAt(deck, ...start);
       const target = event.target.closest("[data-corner], [data-room]");
       const mouse = event.pointerType === "mouse";
       drag = { id: event.pointerId, start, cell, x: event.clientX, y: event.clientY, moved: false, kind: "tap", target };
@@ -507,9 +524,10 @@ window.Airship = (() => {
     svg.addEventListener("pointermove", (event) => {
       if (!drag) {
         if (state.tool?.type && event.pointerType === "mouse") {
-          const cell = cellAt(gridPoint(plan, event));
-          const cells = cell === null ? null : findPlace(deck, cell, D.FACILITIES.get(state.tool.type).size);
-          showGhost(deck, cells ?? (cell === null ? null : [cell]), Boolean(cells));
+          const cell = D.ownerAt(deck, ...gridPoint(plan, event));
+          if (cell !== null && state.ghost?.deck === deck && state.ghost.from === cell) return;
+          const cells = cell === null ? null : D.fitRoom(free(deck), [cell], state.tool.space);
+          showGhost(deck, cells ?? (cell === null ? null : [cell]), Boolean(cells), cell);
         }
         return;
       }
@@ -519,23 +537,30 @@ window.Airship = (() => {
       const point = gridPoint(plan, event);
 
       if (drag.kind === "draw") {
-        const cells = between(drag.cell, clampCell(point));
-        showGhost(deck, cells, fits(deck, cells));
+        // Starting from the curved edge counts as starting from the square there.
+        let box = between(clampCell(drag.start), clampCell(point));
+        if (!box.includes(drag.cell)) box = between(drag.cell, clampCell(point));
+        const cells = D.trim(free(deck), box, drag.cell);
+        drag.result = cells;
+        preview(deck, cells, box, state.tool.space, free(deck));
       } else if (drag.kind === "paint") {
-        const cell = cellAt(point);
+        const cell = D.ownerAt(deck, ...point);
         if (cell !== null) drag.cells.add(cell);
         showGhost(deck, [...drag.cells], drag.adding);
       } else if (drag.kind === "resize") {
         // A corner sits between squares: round towards the side being pulled.
         const nudge = drag.corner.map((c) => (c ? -0.5 : 0.5));
-        const cells = between(drag.fixed, clampCell([point[0] + nudge[0], point[1] + nudge[1]]));
+        const box = between(drag.fixed, clampCell([point[0] + nudge[0], point[1] + nudge[1]]));
+        const available = free(deck, state.selected);
+        const cells = D.trim(available, box, drag.fixed);
         drag.result = cells;
-        showGhost(deck, cells, fits(deck, cells, state.selected));
+        preview(deck, cells, box, spaceIndexOf(roomById(state.selected)), available);
       } else if (drag.kind === "move") {
         const dc = Math.round(point[0] - drag.start[0]);
         const dr = Math.round(point[1] - drag.start[1]);
-        drag.result = shift(drag.room.cells, dc, dr);
-        showGhost(deck, drag.result ?? drag.room.cells, Boolean(drag.result) && fits(deck, drag.result, drag.room.id));
+        drag.shift = [dc, dr];
+        drag.result = moved(drag.room, dc, dr);
+        showGhost(deck, drag.result ?? shift(drag.room.cells, dc, dr) ?? drag.room.cells, Boolean(drag.result));
       }
     });
 
@@ -554,19 +579,18 @@ window.Airship = (() => {
       if (!done.moved) return tap(plan, done);
       if (done.kind === "draw") {
         if (ghost?.ok) placeRoom(deck, ghost.cells, state.tool.type);
-        else say("Lì non ci sta: serve spazio libero dentro lo scafo.");
+        else say(refusal(deck, done.result ?? [], state.tool.space));
       } else if (done.kind === "resize" || done.kind === "move") {
         const room = done.room ?? roomById(state.selected);
         state.selected = room.id;
         if (!ghost?.ok) {
-          say(done.kind === "move" ? "Lì non ci sta." : "Così non ci sta.");
+          say(done.kind === "move" ? noRoom(room) : refusal(deck, done.result ?? [], spaceIndexOf(room)));
           return refresh({ layout: false });
         }
         const cells = done.result.sort((a, b) => a - b);
         if (cells.join() === room.cells.join()) return refresh({ layout: false });
-        const [dc, dr] = done.kind === "move" ? [D.cellColumn(cells[0]) - D.cellColumn(room.cells[0]), D.cellRow(cells[0]) - D.cellRow(room.cells[0])] : [0, 0];
-        updateRoom(room.id, { cells, doors: done.kind === "move" ? moveDoors(room.doors, dc, dr) : room.doors });
-        say(`${D.roomLabel(room)}: ${count(cells.length, "riquadro", "riquadri")}.`);
+        updateRoom(room.id, { cells, doors: done.kind === "move" ? moveDoors(room.doors, ...done.shift) : room.doors });
+        say(`${D.roomLabel(room)}: ${count(cells.length, "riquadro", "riquadri")} su ${D.SPACES[spaceIndexOf(room)].max}.`);
       }
     });
 
@@ -589,14 +613,41 @@ window.Airship = (() => {
     const moved = cells.map((cell) => [D.cellColumn(cell) + dc, D.cellRow(cell) + dr]);
     return moved.every(([c, r]) => D.inGrid(c, r)) ? moved.map(([c, r]) => D.cellId(c, r)) : null;
   }
+  // Where a room ends up when it is moved: the same shape if there is space,
+  // otherwise its rectangle trimmed by the hull and the other rooms.
+  function moved(room, dc, dr) {
+    const available = free(room.deck, room.id);
+    const space = spaceIndexOf(room);
+    const cells = shift(room.cells, dc, dr);
+    if (cells && fits(cells, space, available)) return cells;
+    const box = D.bounds(room.cells);
+    const [c1, r1] = [Math.max(0, box.column + dc), Math.max(0, box.row + dr)];
+    const [c2, r2] = [Math.min(D.COLUMNS, box.column + dc + box.width), Math.min(D.ROWS, box.row + dr + box.length)];
+    if (c1 >= c2 || r1 >= r2) return null;
+    const trimmed = D.trim(available, D.rectangle(c1, r1, c2 - c1, r2 - r1));
+    return fits(trimmed, space, available) ? trimmed : null;
+  }
+  const noRoom = (room) => `Lì non ci sta: ${limits(spaceIndexOf(room))}.`;
+
+  // While dragging: what the room would be, with its size against the limits.
+  function preview(deck, cells, box, space, available) {
+    const ok = fits(cells, space, available);
+    showGhost(deck, cells.length > 0 ? cells : box, ok);
+    const { en, min, max } = D.SPACES[space];
+    say(cells.length > 0 ? `${count(cells.length, "riquadro", "riquadri")} (${en}: ${min}-${max})` : refusal(deck, cells, space));
+  }
+
   const moveDoors = (doors, dc, dr) => doors.map((door) => shift(door, dc, dr)).filter(Boolean);
 
   function tap(plan, { cell, start, target }) {
     const { deck } = plan;
     if (state.build && state.tool?.type) {
-      const cells = cell === null ? null : findPlace(deck, cell, D.FACILITIES.get(state.tool.type).size);
-      if (cells) placeRoom(deck, cells, state.tool.type);
-      else say("Qui non si può costruire: scegli un riquadro libero.");
+      const { type, space } = state.tool;
+      const available = free(deck);
+      const cells = cell === null ? null : D.fitRoom(available, [cell], space);
+      if (cells) placeRoom(deck, cells, type);
+      else if (available.has(cell)) say(`Qui non c'è abbastanza posto: ${limits(space)}.`);
+      else say(refusal(deck, [], space));
       return;
     }
     if (state.build && state.tool === "doors") {
@@ -802,9 +853,9 @@ window.Airship = (() => {
   }
 
   function typeFacts(type, squaresUsed) {
-    const space = squaresUsed ? D.spaceOf(squaresUsed) : D.SPACES[type.space];
+    const space = D.spaceOf(squaresUsed);
     return facts([
-      ["Spazio", space && `${space.it} (${space.en})${squaresUsed ? `, ${count(squaresUsed, "riquadro", "riquadri")}` : `, fino a ${space.max} riquadri`}`],
+      ["Spazio", `${space.it} (${space.en}), ${squaresUsed} riquadri su ${space.max}`],
       ["Ordine", type.order && `${CATEGORIES[type.order]}`],
       ["Aiutanti", type.hirelings && String(type.hirelings)],
       ["Dal livello", type.level && String(type.level)],
@@ -833,18 +884,32 @@ window.Airship = (() => {
       const box = D.bounds(room.cells);
       const flip = (cell) => [box.column + D.cellRow(cell) - box.row, box.row + D.cellColumn(cell) - box.column];
       const cells = room.cells.map(flip);
-      const ids = cells.every(([c, r]) => D.inGrid(c, r)) ? cells.map(([c, r]) => D.cellId(c, r)).sort((a, b) => a - b) : null;
-      if (ids && fits(room.deck, ids, room.id)) updateRoom(room.id, { cells: ids, doors: [] });
-      else say("Non c'è spazio per girarla qui.");
+      const inside = cells.every(([c, r]) => D.inGrid(c, r));
+      const turned = inside && moved({ ...room, cells: cells.map(([c, r]) => D.cellId(c, r)).sort((a, b) => a - b) }, 0, 0);
+      if (turned) updateRoom(room.id, { cells: turned, doors: [] });
+      else say(`Non c'è posto per girarla qui: ${limits(spaceIndexOf(room))}.`);
     };
+    // By the rules a room can be enlarged, never reduced: that is only for new ones.
+    const current = spaceIndexOf(room);
+    const old = D.pairUp(state.official, rooms()).pairs.get(room);
+    const least = old ? spaceIndexOf(old) : 0;
+    const spaces = type.spaces.length < 2 ? null : element("div", { class: "airship-field" },
+      element("span", { text: "Cambia spazio" }),
+      element("div", { class: "airship-spaces", role: "group", "aria-label": "Spazio" }, ...type.spaces.map((space) =>
+        element("button", {
+          type: "button", "aria-pressed": String(space === current), disabled: space < least,
+          title: space < least ? "Le regole non prevedono di rimpicciolire una stanza già costruita." : null,
+          onclick: () => space !== current && setSpace(room, space),
+        }, D.SPACES[space].en, element("small", { text: D.spaceRange(space) })))));
     const mode = (tool, text) => button(text, () => arm(state.tool === tool ? null : tool), { class: "airship-tool", "aria-pressed": String(state.tool === tool) });
     card.append(
+      ...(spaces ? [spaces] : []),
       element("label", { class: "airship-field" }, element("span", { text: "Nome" }), name),
       element("div", { class: "airship-tools" },
         mode("shape", "Modella"), mode("doors", "Porte"),
         button("Gira", turn, { class: "airship-tool" }),
         button("Demolisci", () => removeRoom(room.id), { class: "airship-tool is-danger" })),
-      element("p", { class: "airship-note", text: "Trascina la stanza per spostarla, i pallini agli angoli per ridimensionarla." }),
+      element("p", { class: "airship-note", text: `Trascina la stanza per spostarla e i pallini agli angoli per ridimensionarla, sempre tra ${D.SPACES[current].min} e ${D.SPACES[current].max} riquadri. Vicino allo scafo si adatta da sola; con Modella scegli tu i riquadri.` }),
     );
     return card;
   }
@@ -852,14 +917,17 @@ window.Airship = (() => {
   function fixtureCard(fixture) {
     return element("div", { class: "airship-card" },
       button("‹ Tutte le stanze", () => select(null), { class: "text-button" }),
-      element("header", {}, icon(D.KITS[fixture.kit].icon), element("div", {},
+      element("header", {}, fixture.kit && icon(D.KITS[fixture.kit].icon), element("div", {},
         element("h3", { text: fixture.name }), element("p", { text: deckInfo(fixture.deck).name }))),
       badge("ship"), element("p", { text: fixture.text }));
   }
 
   function summary() {
     const specials = rooms().filter((room) => D.FACILITIES.get(room.type).level).length;
+    const used = rooms().reduce((sum, room) => sum + room.cells.length, 0);
+    const total = D.DECK_KEYS.reduce((sum, key) => sum + D.buildable[key].size, 0);
     return facts([
+      ["Riquadri usati", `${used} di ${total}`],
       ["Stanze speciali", `${specials} di ${state.settings.slots}`],
       ["Livello del gruppo", String(state.settings.level)],
     ]);
@@ -873,22 +941,25 @@ window.Airship = (() => {
           const type = D.FACILITIES.get(room.type);
           return { id: room.id, label: D.roomLabel(room), kit: type.kit, category: type.category };
         }),
-        ...D.FIXTURES.filter((f) => f.deck === deck.key && !f.stairs).map((f) => ({ id: f.id, label: f.name, kit: f.kit, category: "ship" })),
+        ...D.FIXTURES.filter((f) => f.deck === deck.key && !f.stairs && !f.walk).map((f) => ({ id: f.id, label: f.name, kit: f.kit, category: "ship" })),
       ];
       const used = rooms().filter((room) => room.deck === deck.key).reduce((sum, room) => sum + room.cells.length, 0);
-      const free = [...D.usable[deck.key]].filter((cell) => D.isBuildable(deck.key, cell)).length - used;
+      const left = D.buildable[deck.key].size - used;
       parts.push(
         element("h3", { class: "section-label", text: deck.name }),
         element("ul", { class: "airship-rooms" }, ...here.map((item) => element("li", {},
           element("button", {
             type: "button",
             onclick: () => {
-              if (state.deck !== "nave" && state.deck !== deck.key) setDeck(deck.key);
-              if (state.deck === "nave" && state.mode === "3d") setDeck(deck.key);
+              // The helm stands on the roof: only the whole ship shows it.
+              const above = D.FIXTURES.some((f) => f.id === item.id && f.above);
+              if (above && state.mode === "3d") setDeck("nave");
+              else if (state.deck !== "nave" && state.deck !== deck.key) setDeck(deck.key);
+              if (state.deck === "nave" && state.mode === "3d" && !above) setDeck(deck.key);
               select(item.id);
             },
           }, icon(D.KITS[item.kit].icon), element("span", { text: item.label }), badge(item.category))))),
-        element("p", { class: "airship-note", text: `${count(free, "riquadro libero", "riquadri liberi")}.` }),
+        element("p", { class: "airship-note", text: `${count(left, "riquadro libero", "riquadri liberi")}${deck.key === "ponte" ? " nel cassero" : ""}.` }),
       );
     }
     return parts;
@@ -906,19 +977,31 @@ window.Airship = (() => {
         words.every((word) => fold(`${type.it} ${type.en} ${type.text}`).includes(word)));
       list.replaceChildren(...types.map((type) => {
         const armed = state.tool?.type === type.id;
-        const item = element("button", {
-          type: "button", "aria-pressed": String(armed),
-          onclick: () => arm(armed ? null : { type: type.id }),
-        },
-        icon(D.KITS[type.kit].icon),
-        element("span", { class: "airship-type" },
-          element("strong", { text: type.it }), element("em", { text: type.en }),
-          element("small", { text: type.text }),
-          type.needs && element("small", { class: "airship-needs", text: `Serve: ${type.needs}` })),
-        element("span", { class: "airship-meta" }, badge(type.category),
-          type.level && element("small", { class: type.level > settings.level ? "is-locked" : "", text: `Liv. ${type.level}` }),
-          type.level && element("small", { text: D.SPACES[type.space].en })));
-        return element("li", {}, item);
+        const about = [
+          icon(D.KITS[type.kit].icon),
+          element("span", { class: "airship-type" },
+            element("strong", { text: type.it }), element("em", { text: type.en }),
+            element("small", { text: type.text }),
+            type.needs && element("small", { class: "airship-needs", text: `Serve: ${type.needs}` })),
+          element("span", { class: "airship-meta" }, badge(type.category),
+            type.level && element("small", { class: type.level > settings.level ? "is-locked" : "", text: `Liv. ${type.level}` }),
+            type.level && element("small", { text: D.SPACES[type.space].en, title: D.spaceRange(type.space) })),
+        ];
+        // Special rooms come in one space only; the basic ones let you choose.
+        if (type.level) {
+          return element("li", {}, element("button", {
+            type: "button", class: "airship-entry", "aria-pressed": String(armed),
+            onclick: () => arm(armed ? null : { type: type.id, space: type.space }),
+          }, ...about));
+        }
+        return element("li", {}, element("div", { class: `airship-entry${armed ? " is-armed" : ""}` }, ...about),
+          element("div", { class: "airship-spaces", role: "group", "aria-label": `${type.it}: spazio` }, ...D.SPACES.map((space, index) => {
+            const chosen = armed && state.tool.space === index;
+            return element("button", {
+              type: "button", "aria-pressed": String(chosen), title: `${space.cost.toLocaleString("it-IT")} mo, ${space.days} giorni`,
+              onclick: () => arm(chosen ? null : { type: type.id, space: index }),
+            }, space.en, element("small", { text: D.spaceRange(index) }));
+          })));
       }));
       if (types.length === 0) list.append(element("li", { class: "airship-note", text: "Nessuna stanza trovata." }));
     };
@@ -1079,7 +1162,7 @@ window.Airship = (() => {
     body.dataset.key = key;
     byId("airship-fold-title").textContent = room
       ? D.roomLabel(room)
-      : fixture?.name ?? (state.tool?.type ? `Costruisci: ${D.FACILITIES.get(state.tool.type).it}` : state.build ? "Catalogo delle stanze" : "Stanze a bordo");
+      : fixture?.name ?? (state.tool?.type ? `Costruisci: ${D.FACILITIES.get(state.tool.type).it}, ${D.SPACES[state.tool.space].en}` : state.build ? "Catalogo delle stanze" : "Stanze a bordo");
   }
 
   function refresh({ layout = true } = {}) {
@@ -1265,8 +1348,8 @@ window.Airship = (() => {
         const [x, y] = arrows[event.key];
         const [dc, dr] = plans[0].geometry.horizontal ? [y, x] : [x, -y];
         const cells = shift(room.cells, dc, dr);
-        if (cells && fits(room.deck, cells, room.id)) updateRoom(room.id, { cells, doors: moveDoors(room.doors, dc, dr) });
-        else say("Lì non ci sta.");
+        if (cells && fits(cells, spaceIndexOf(room), free(room.deck, room.id))) updateRoom(room.id, { cells, doors: moveDoors(room.doors, dc, dr) });
+        else say("Da quella parte non c'è posto per la stanza così com'è.");
       }
     });
   }

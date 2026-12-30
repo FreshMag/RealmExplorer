@@ -52,20 +52,22 @@ window.REALM_CONFIG = {
   //
   // layout elenca le stanze separate da ";", ognuna nella forma
   //   ponte | tipo | riquadri | nome | porte
-  // ponte è ponte, sottocoperta o stiva; tipo è il nome inglese (storehouse,
-  // dining-room...); i riquadri vanno da A (babordo) a I (dritta) e da 1
-  // (poppa) a 26 (prua), come A9:D12, e più rettangoli si uniscono con "+".
-  // Nome e porte (D10-E10) sono facoltativi. La scheda lo scrive da sola:
-  // basta copiare il testo di un progetto ricevuto dai giocatori.
+  // ponte è ponte (solo dentro il cassero), sottocoperta o stiva; tipo è il
+  // nome inglese (storehouse, dining-room...); i riquadri vanno da A (babordo)
+  // a G (dritta) e da 1 (poppa) a 16 (prua), come A4:C7, e più rettangoli si
+  // uniscono con "+". Il numero di riquadri deve stare nei limiti dello spazio:
+  // Cramped 1-4, Roomy 5-16, Vast 17-36. Nome e porte (C5-D5) sono facoltativi.
+  // La scheda lo scrive da sola: basta copiare il testo di un progetto ricevuto
+  // dai giocatori.
   airship: {
     name: "",
     level: 5,
     layout: [
-      "sottocoperta | kitchen | A5:D8",
-      "sottocoperta | dining-room | F5:I8",
-      "sottocoperta | bedroom | A9:D12 | Camerata",
-      "sottocoperta | sanctuary | F9:I12",
-      "stiva | storehouse | B8:D12",
+      "sottocoperta | kitchen | A4:C7",
+      "sottocoperta | dining-room | A8:C11",
+      "sottocoperta | bedroom | E9:F10 | Camerata",
+      "sottocoperta | sanctuary | D11:F11+B12:F13+C14:E14",
+      "stiva | storehouse | B7:F8+C9:E10",
     ].join("; "),
   },
 
